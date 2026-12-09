@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.DS_Store
+Thumbs.db
+
+# Generated output and VOACAP work files
+out/
+work/
+
+# N6BV / ARRL .PRN files and anything else that must not be published
+private/

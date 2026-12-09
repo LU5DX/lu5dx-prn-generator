@@ -1,0 +1,187 @@
+# Roadmap: where the project stands and what comes next
+
+Started 2026-12-08 and kept up to date as the work goes on. It takes over from sections 5 and 6 of
+[BACKGROUND.md](BACKGROUND.md) as the plan; that document stays as the record of how the project started. Code,
+comments and commit messages are in English. Development is done on Windows (PowerShell, Python, `gh`); VOACAP runs
+in GitHub Actions.
+
+## Decisions taken
+
+- VOACAP runs in GitHub Actions (`.github/workflows/generate.yml`), not on my PC. WSL is an alternative only.
+- Method 25, every mode. Method 30 beyond 10,000 km uses the long-path model and reports a fixed set of angles;
+  Method 22 keeps only the most reliable mode, always the lowest angle.
+- Angles below 1 degree are left out, as OH6BG's analyzer does. 160 m is out of VOACAP's range (2 to 30 MHz).
+- Several points per destination region (`--spread`). The lists in `prngen/bands.py` are provisional and ours.
+- N6BV's files are a sanity check, not the truth. On the low bands they have holes that real QSOs contradict.
+- Real openings decide when a band is open where the model fails. Only counts are stored, never callsigns or logs.
+- Open project, open data. Nothing is published until the method is settled.
+
+## Step 1 of the original plan, item by item
+
+| Item | State |
+|---|---|
+| 1. voacapl running | Done, in GitHub Actions |
+| 2. Script: deck, run, parse, histogram | Done (`generate`, `parse`, `weigh`) |
+| 3. Weighting defined and written down | Partly: [WEIGHTING.md](WEIGHTING.md). Open: the low bands, and the choice of 10 or 24 dB/Hz |
+| 4. Validation against N6BV's LU files | Done for the seven destinations (`compare`, `fom`); result in WEIGHTING.md |
+| 5. Run time per pair | Done: about 0.8 s of VOACAP per point, 44 s for 56 points; the workflow adds about a minute of setup |
+| 6. Ushuaia against Buenos Aires | Done 2026-12-09, model against model: see "Does the origin matter?" below |
+
+## What the evidence says
+
+- 40 m to 10 m: the criterion (some mode with REL > 0 at 10 dB/Hz) matches 98 to 100 % of the real QSOs towards US,
+  EU, JA and AF. Keep it there.
+- 80 m towards Japan: more than 2,000 real QSOs in March, May, October and November; the model never opens it.
+- 160 m: 59 QSOs towards Japan in the logs; no model at all.
+- South Asia: the criterion matches only 51 to 79 % of the QSOs. Not understood.
+- South America from LU: a short-path regime (angles of 11 to 16 degrees, up to 13 % above 35). Needs its own
+  definition of the region.
+- Against N6BV: 40 m is 1 to 2 dB low towards every destination; 20 m to 15 m towards JA and AS differ by up to
+  3.5 dB with low antennas. Whether that is our method or his older files cannot be told from his files alone.
+
+## Does the origin matter? Ushuaia against Buenos Aires
+
+FD55 against GF05 (about 2,400 km apart), same run (`--spread --snr 10`), same yardstick as in
+[WEIGHTING.md](WEIGHTING.md): figure of merit of a dipole at 10 to 40 m, Ushuaia minus Buenos Aires, dB. Model
+against model: no observed data is involved, and there is hardly any from Ushuaia to check it with.
+
+| To | 40m | 30m | 20m | 17m | 15m | 10m |
+|---|---|---|---|---|---|---|
+| EU | -1.9 to -1.4 | -2.0 to -0.9 | -1.8 to +0.2 | -1.7 to +0.5 | -1.5 to +0.5 | -1.1 to +0.2 |
+| US | -0.5 to -0.1 | -1.0 to +0.1 | -1.6 to +0.1 | -1.4 to +0.2 | -1.1 to +0.2 | -0.4 to +0.2 |
+| JA | +2.0 to +2.3 | +0.9 to +1.2 | +0.3 to +0.9 | 0.0 to +0.5 | 0.0 to +0.1 | -0.8 to +0.3 |
+| OC | +0.5 to +1.8 | -0.2 to +2.1 | -0.1 to +1.0 | +0.1 to +0.3 | -0.2 to +0.4 | -0.6 to -0.1 |
+| AS | +1.0 to +1.1 | +0.6 to +0.9 | +0.1 to +0.9 | 0.0 to +0.6 | 0.0 to +0.1 | -0.3 to +0.2 |
+| SA | -1.5 to +0.3 | -1.6 to +0.5 | -1.1 to +0.2 | -0.6 to +0.2 | -0.4 to +0.3 | -0.3 to +0.7 |
+| AF | -0.2 to 0.0 | -0.1 to +0.1 | -0.1 to +0.1 | -0.3 to +0.1 | -0.5 to 0.0 | -0.4 to +0.2 |
+
+80 m is left out of the table: the model is not trusted there.
+
+- The origin matters. From 40 m to 20 m the two places differ by 1 to 2 dB towards Europe, Japan, Oceania and
+  North America, more than the 0.5 dB pass mark and as much as our whole disagreement with N6BV. Using the Buenos
+  Aires statistics in Ushuaia would be wrong by that much.
+- The sign follows the distance: Ushuaia is farther from Europe and North America (lower angles) and closer to
+  Japan and Oceania over the south (higher angles). Africa barely changes.
+- So statistics per origin are justified.
+- Grid size, decided 2026-12-09: cells of no more than about 125 km in radius, which the 4-character squares of
+  the original plan satisfy (about 180 by 110 km at these latitudes). The reason is operating experience, not the
+  averages above: an opening lights up the ground like a torch beam, and when there are few sunspots the beam
+  becomes much narrower, above all on 10 m and 15 m, so two places a few hundred kilometres apart can differ in
+  whether the band opens at all. An average over months hides that. The arithmetic "1 to 2 dB over 2,400 km is
+  about 0.1 dB per square" is therefore not a reason to use a coarser grid.
+- To keep in mind: VOACAP predicts monthly medians and may be too smooth to show that effect whatever the grid.
+  The RBN archive can test it: compare what skimmers a few hundred kilometres apart hear on 10 m and 15 m in years
+  of low activity.
+
+## Scope of the first release (2026-12-09)
+
+One set of files per 4-character square, only for squares with continental land or a DXCC entity.
+
+- `data/squares.csv`: 12,890 squares with some land, from a 1 km land mask (the `global-land-mask` package) sampled
+  at 169 points per square. 3,259 are south of 60 S; `generate-batch` leaves those out unless asked, since
+  Antarctica is one entity with a few bases. That leaves 9,631.
+- Missing: very small islands that are DXCC entities fall between the sample points. They need a list of entities
+  with coordinates, not yet in hand.
+- `generate-batch` and `.github/workflows/batch.yml` split the list into chunks, one job per chunk, with one VOACAP
+  folder per process. Files are named `<square>-<DEST>.PRN` under a folder per locator field. Every file says
+  "provisional" in its title.
+- What a first batch is worth: 40 m to 10 m follow the validated criterion; 80 m is not to be trusted on long
+  paths; there is no 160 m. It will be regenerated when the low-band rule exists.
+- Cost: a trial of 8 squares took 44.9 s per square with 4 processes, and reproduced the earlier GF05 results
+  exactly.
+
+### First full run (2026-12-09)
+
+`batch.yml` with 40 chunks, `--snr 10`, every land square north of 60 S.
+
+| | |
+|---|---|
+| Squares | 9,631 of 9,631 |
+| Files | 67,417 (seven destinations per square) |
+| Destination points computed | 539,251; none failed; 85 skipped for being within 100 km of the origin |
+| Compute | 95 job-hours on 4-core runners, 35.6 s per square; about 7 h 20 min from start to finish |
+| Size | about 155 MB as text, 26 MB compressed |
+| Empty columns | 80 m in 1,066 files (1.6 %); no other band |
+| Thin columns (fewer than 100 modes) | 80 m in 7,517 files (11.2 %), 10 m in 1,131 (1.7 %) |
+
+The empty 80 m columns are long paths, mostly towards Oceania, Japan, South America, Africa and South Asia: the
+known failure of the model, where real openings exist. The result is kept as GitHub artifacts (90 days) and on
+disk under `out/world`; it is not published. It is version 0: to be regenerated once the low-band rule exists,
+and it still lacks the small-island DXCC entities and Antarctica.
+
+## Next steps, in order
+
+1. Make the crossing of logs and VOACAP a command (`cross`), with the official smoothed sunspot series (old scale,
+   the one VOACAP expects) instead of the rough values used so far. Reproduce the table in [LOGS.md](LOGS.md).
+2. Reverse Beacon Network: downloaded, converted and queryable ([RBN.md](RBN.md)). Still to do: the rule against
+   wrongly decoded callsigns, the per-skimmer quality check, the skimmer locations, and the aggregate (source,
+   date, UTC hour, band, both ends, observations, SNR) that `cross` will read.
+3. Define the hybrid rule: where the model's criterion is validated, use it; where real openings exist and the
+   model has none, take the modes VOACAP finds at the observed hours, weighted by the observations. Decide what
+   160 m gets (the 80 m statistics as a stand-in, or "not available").
+4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
+   of low activity), to see whether the model reproduces it or the observed data has to supply it.
+5. Revisit the regions: South America from LU, South Asia, and the zones that correspond to each list of points.
+6. Then, and only then: more destinations (about 20), every 4-character square with land, the compact file format,
+   publication, and loading by locator in the Terrain Analyzer.
+
+## Observed data: which source for what
+
+| Source | Covers | Gives | Weak points |
+|---|---|---|---|
+| Contest logs (CQ WW, CQ WPX) | 4 weekends a year, 2005 on | Confirmed two-way QSOs, zone of both ends | Few months; follows who takes part; no signal level |
+| Reverse Beacon Network (CW, RTTY) | Every day, 2009 on | A spot when a skimmer copies a station, with SNR | Unknown power and antenna; needs someone calling CQ |
+| WSPR | Every day, 2008 on (to be confirmed) | SNR with known power and the locator of both ends | Decodes far below what a CW or SSB contact needs; few stations in some regions |
+| PSK Reporter | Aggregated by HamSCI (not examined) | Digital-mode reports | Mostly FT8, also far below CW levels |
+
+Assessment (2026-12-08). WSPR "listens very low", so a WSPR spot does not mean the band is usable;
+but its power is known and small, which puts every station on the same footing. Both are true, and they pull in
+different directions:
+
+- RBN first. A CW skimmer spot is the same kind of evidence as a contest QSO (a signal a CW operator could work)
+  and needs no conversion. It fills the months the contests do not cover and does not depend on a competitive
+  station being on the band, only on somebody calling.
+- WSPR second, as a complement. Because the power is in every report, a spot can be scaled to a reference station
+  (for example 1 kW) and turned into "would a CW contact have been possible". That conversion has to be defined
+  and checked against RBN on the bands where both exist. Its main use here is 160 m, where Argentine stations ran
+  WSPR for years and the other sources are thin.
+- An independent project (IONIS-AI) reports VOACAP biased low against RBN observations and closed on paths that
+  were open. Same direction as our finding; not examined further.
+
+## A back end for the analysis
+
+This needs a back end, and the analysis could be worldwide, not only from LU. The volumes agree: the
+contests are millions of QSOs a year, RBN and WSPR far more.
+
+What is known about RBN (checked 2026-12-08 on https://reversebeacon.net/raw_data/):
+
+- One zipped CSV per day from February 2009 to today, at
+  `https://data.reversebeacon.net/rbn_history/YYYYMMDD.zip`. About 6,500 files.
+- "Data from the RBN are freely available for study and analysis." In return they ask that ideas and results be
+  shared with the RBN community (contact form on their site). To do when there is something to show.
+- A busy contest day already exceeded 300,000 spots in 2010. Current sizes are not measured yet.
+
+Plan agreed in outline:
+
+- The back end is my own PC (64 GB of RAM, a fast processor), not GitHub. GitHub Actions keeps running
+  VOACAP; the observed data is too large for it and does not need to be public in raw form.
+- Raw files are kept on disk as downloaded (`prngen rbn-fetch`, resumable, one request per day with a pause).
+- They are converted once to Parquet, partitioned by year and month, and queried with DuckDB: SQL over files, no
+  server to run, and it handles tables larger than memory. Not tried yet in this project.
+- From there, aggregates in one schema for every source: source, date, UTC hour, band, location of each end,
+  number of observations, median and maximum SNR. The aggregates are what gets published and what `cross` reads.
+
+Done on 2026-12-09: the whole archive is on that PC as Parquet, 2.38 thousand million spots, and a full scan
+takes 12 to 14 seconds. Details and first results in [RBN.md](RBN.md).
+
+Open questions for that design: the key for each end (CQ zone is too coarse to tell Ushuaia from Buenos Aires; the
+locator of the skimmers is published by RBN, that of the spotted stations is not), the prefix table (the short one
+in `logs.py` is a stop-gap; a full country file is needed), and how far "worldwide" goes in the first version.
+
+## Known rough edges
+
+- `prngen fom`'s "best height" column jumps between two humps of nearly equal value; ignore it.
+- The sunspot level per year in the crossing is a rough approximation.
+- The default of `generate` is still one point and 24 dB/Hz; the runs that match best use `--spread --snr 10`.
+- `docs/SETUP-WSL.md` has never been run.
+- VOACAP's raw output (30 MB per point with Method 25) is kept in the artifact only for the last point.

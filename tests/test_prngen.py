@@ -1,0 +1,374 @@
+import os
+import unittest
+from pathlib import Path
+
+from prngen.compare import compare
+from prngen.deck import antenna_card, build_deck, circuit_card, frequency_card
+from prngen.fom import best_height, figure_of_merit, gain_dbi
+from prngen.histogram import build_histogram
+from prngen import batch
+from prngen import logs as contest_logs
+from prngen import rbn
+from prngen.locator import locator_to_latlon
+from prngen.parse import Record, parse_method25, parse_method30, parse_voacap
+from prngen.records import read_records, write_records
+from prngen.prnfile import format_prn, parse_prn
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SAMPLE_BANDS = {"49m": 6.1, "41m": 7.2, "31m": 9.7, "25m": 11.9, "22m": 13.7,
+                "19m": 15.4, "16m": 17.7, "13m": 21.6, "11m": 25.9}
+
+
+class DeckTest(unittest.TestCase):
+    def setUp(self):
+        self.sample = (FIXTURES / "voacapl_test01.dat").read_text().splitlines()
+
+    def test_circuit_card_matches_voacapl_sample(self):
+        card = circuit_card((35.80, -5.90), (44.90, 20.50))
+        self.assertIn(card, self.sample)
+
+    def test_frequency_card_matches_voacapl_sample(self):
+        card = frequency_card([6.07, 7.20, 9.70, 11.85, 13.70, 15.35, 17.73, 21.65, 25.89])
+        self.assertIn(card, self.sample)
+
+    def test_antenna_card_matches_voacapl_sample(self):
+        card = antenna_card(1, 500.0, design_gain=10.0, name="samples/sample.00", bearing=90.0)
+        self.assertIn(card, self.sample)
+
+    def test_frequency_outside_voacap_range(self):
+        with self.assertRaises(ValueError):
+            frequency_card([1.83])
+
+    def test_deck_has_one_execute_per_month_and_ssn(self):
+        deck = build_deck((-34.6, -58.4), (50.0, 10.0))
+        self.assertEqual(deck.count("EXECUTE"), 12 * 6)
+        self.assertIn("METHOD       25    0", deck)
+        self.assertIn("CIRCUIT   34.60S    58.40W    50.00N    10.00E  S     0", deck)
+        self.assertTrue(deck.endswith("QUIT\r\n"))
+
+
+class ParseTest(unittest.TestCase):
+    def setUp(self):
+        self.records = parse_method30((FIXTURES / "voacapl_test01.out").read_text())
+
+    def test_every_hour_and_frequency(self):
+        self.assertEqual(len(self.records), 24 * 9)
+        self.assertEqual({r.month for r in self.records}, {6})
+        self.assertEqual({r.ssn for r in self.records}, {100.0})
+        self.assertEqual(sorted({r.hour for r in self.records}), list(range(1, 25)))
+
+    def test_values_of_first_hour(self):
+        first = [r for r in self.records if r.hour == 1]
+        self.assertEqual(first[0], Record(6, 100.0, 1, 6.1, "1F2", 7.8, 1.00, 106.0))
+        self.assertEqual((first[-1].freq, first[-1].tangle, first[-1].rel), (25.9, 14.7, 0.00))
+
+    def test_histogram_from_sample(self):
+        hist, stats = build_histogram(self.records, bands=SAMPLE_BANDS)
+        for band, column in hist.items():
+            self.assertEqual(stats[band]["cells"], 24)
+            if stats[band]["open"]:
+                self.assertAlmostEqual(sum(column.values()), 100.0, places=6)
+
+
+class Method25Test(unittest.TestCase):
+    def setUp(self):
+        self.text = (FIXTURES / "method25_sample.out").read_text()
+        self.records = parse_method25(self.text)
+
+    def test_every_mode_of_each_frequency(self):
+        by_freq = {}
+        for r in self.records:
+            by_freq.setdefault(r.freq, []).append(r)
+        self.assertEqual({f: len(v) for f, v in by_freq.items()}, {3.6: 5, 7.1: 5, 10.1: 4})
+        self.assertEqual({(r.month, r.ssn, r.hour) for r in self.records}, {(1, 5.0, 1)})
+
+    def test_values(self):
+        self.assertEqual(self.records[0], Record(1, 5.0, 1, 3.6, "4F2", 3.19, 0.00, -8.61, 1.00))
+        second_40m = [r for r in self.records if r.freq == 7.1][1]
+        self.assertEqual(second_40m, Record(1, 5.0, 1, 7.1, "5F2", 7.25, 0.06, 13.69, 0.92))
+        self.assertEqual(self.records[-1].mode, "5E")
+
+    def test_parser_is_chosen_from_the_output(self):
+        self.assertEqual(parse_voacap(self.text), self.records)
+        sample30 = (FIXTURES / "voacapl_test01.out").read_text()
+        self.assertEqual(parse_voacap(sample30), parse_method30(sample30))
+
+
+class HistogramTest(unittest.TestCase):
+    def records(self):
+        make = lambda hour, tangle, rel: Record(1, 100.0, hour, 14.1, "1F2", tangle, rel, 30.0)
+        return [make(1, 5.2, 1.0), make(2, 5.9, 0.5), make(3, 12.0, 0.5), make(4, 0.4, 1.0),
+                make(5, 40.0, 1.0), make(6, 9.0, 0.0)]
+
+    def test_count_weighting(self):
+        hist, stats = build_histogram(self.records(), bands={"20m": 14.1})
+        self.assertAlmostEqual(hist["20m"][5], 200 / 3)   # 5.2 and 5.9 share marker 5
+        self.assertAlmostEqual(hist["20m"][12], 100 / 3)
+        self.assertEqual(hist["20m"][1], 0.0)    # 0.4 is below the first marker: left out
+        self.assertEqual(hist["20m"][9], 0.0)    # REL 0 is not counted
+        self.assertEqual(stats["20m"]["above_max"], 20.0)
+        self.assertEqual(stats["20m"]["below_min"], 20.0)
+
+    def test_rel_weighting(self):
+        hist, _ = build_histogram(self.records(), bands={"20m": 14.1}, weight="rel")
+        self.assertAlmostEqual(hist["20m"][5], 75.0)
+        self.assertAlmostEqual(hist["20m"][12], 25.0)
+
+
+class RecordsTest(unittest.TestCase):
+    def test_round_trip(self):
+        import tempfile
+        records = parse_method25((FIXTURES / "method25_sample.out").read_text())
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.records.csv.gz"
+            write_records(path, records)
+            self.assertEqual(read_records(path), records)
+
+    def test_ssn_weights(self):
+        make = lambda ssn, tangle: Record(1, ssn, 1, 14.1, "1F2", tangle, 1.0, 30.0)
+        records = [make(5.0, 4.0), make(150.0, 9.0)]
+        hist, _ = build_histogram(records, bands={"20m": 14.1}, ssn_weights={5.0: 3.0})
+        self.assertEqual((hist["20m"][4], hist["20m"][9]), (75.0, 25.0))
+        hist, _ = build_histogram(records, bands={"20m": 14.1}, ssn_weights={150.0: 0.0})
+        self.assertEqual((hist["20m"][4], hist["20m"][9]), (100.0, 0.0))
+
+
+class PrnTest(unittest.TestCase):
+    def test_round_trip(self):
+        hist = {"80m": {1: 9.0, 2: 12.5}, "40m": {1: 6.2, 2: 9.8}}
+        title, back = parse_prn(format_prn("Somewhere to Europe", hist))
+        self.assertEqual(title, "Somewhere to Europe")
+        self.assertEqual(back, hist)
+
+    def test_reads_format_example(self):
+        text = ("Galapagos Islands to Europe (synthetic)\n"
+                "Elev    80m    40m\n   1    9.0    6.2\n   2   12.5    9.8\n")
+        self.assertEqual(parse_prn(text)[1], {"80m": {1: 9.0, 2: 12.5}, "40m": {1: 6.2, 2: 9.8}})
+
+    def test_compare(self):
+        a = {"20m": {5: 50.0, 6: 50.0}}
+        b = {"20m": {5: 50.0, 7: 50.0}}
+        row = compare(a, b)[0]
+        self.assertEqual((row["mean_ours"], row["mean_ref"], row["distance"]), (5.5, 6.0, 50.0))
+        self.assertEqual(compare(a, a)[0]["distance"], 0.0)
+
+
+class FomTest(unittest.TestCase):
+    def test_gain_peaks_where_the_ground_reflection_adds(self):
+        # Half a wavelength high: first lobe at 30 degrees, 6 dB over the dipole in free space.
+        height = 299.792458 / 14.1 / 2
+        self.assertAlmostEqual(gain_dbi(height, 14.1, 30.0), 2.15 + 6.02, places=2)
+
+    def test_single_angle_gives_the_gain_at_that_angle(self):
+        self.assertAlmostEqual(figure_of_merit({10: 100.0}, 20.0, 14.1), gain_dbi(20.0, 14.1, 10), places=9)
+        self.assertIsNone(figure_of_merit({}, 20.0, 14.1))
+
+    def test_lower_angles_want_a_higher_antenna(self):
+        self.assertGreater(best_height({4: 100.0}, 14.1), best_height({12: 100.0}, 14.1))
+
+
+class CliTest(unittest.TestCase):
+    def test_every_command_runs(self):
+        import contextlib, io, tempfile
+        from prngen.cli import main
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            folder = Path(folder)
+            sample = str(FIXTURES / "method25_sample.out")
+            main(["generate", "--name", "LU", "--locator", "GF05", "--dest", "EU", "--spread", "--deck-only",
+                  "--out", str(folder / "decks")])
+            self.assertEqual(len(list((folder / "decks").glob("LU-EU-*.dat"))), 10)
+            (folder / "a").mkdir()
+            main(["parse", sample, "--prn", str(folder / "a" / "LU-EU.PRN")])
+            write_records(folder / "r.csv.gz", parse_method25(Path(sample).read_text()))
+            main(["weigh", str(folder / "r.csv.gz"), "--prn", str(folder / "b" / "LU-EU.PRN"), "--ssn-weights", "5=2"])
+            main(["compare", str(folder / "a"), str(folder / "b"), "--detail", "40m"])
+            main(["fom", str(folder / "a"), str(folder / "b")])
+
+
+class LogsTest(unittest.TestCase):
+    # Made-up callsigns in the layout of the CQ WW public logs.
+    LOG = (
+        "START-OF-LOG: 3.0\nCONTEST: CQ-WW-CW\nCALLSIGN: LU0ZZZ\nGRID-LOCATOR: GF05\n"
+        "QSO:   28098 CW 2025-11-29 1215 LU0ZZZ           599 13    PA0ZZZ           599  14       \n"
+        "QSO:    3512 CW 2025-11-29 0905 LU0ZZZ           599 13    JA0ZZZ           599  25       \n"
+        "QSO:    3514 CW 2025-11-30 0931 LU0ZZZ           599 13    JA9ZZZ           599  25       0\n"
+        "QSO:   50100 CW 2025-11-29 1300 LU0ZZZ           599 13    PY0ZZZ           599  11       \n"
+        "QSO:    7010 CW 2025-11-29 2500 LU0ZZZ           599 13    K0ZZZ            599  04       \n"
+        "QSO:    7010 CW 2025-11-29 0100 LU0ZZZ           599 13    K0ZZZ            599  XX       \n"
+        "QSO: broken\nEND-OF-LOG:\n"
+    )
+
+    def test_qso_lines(self):
+        self.assertEqual(list(contest_logs.parse_qsos(self.LOG)), [
+            ("10m", "2025-11-29", 12, 13, 14),
+            ("80m", "2025-11-29", 9, 13, 25),
+            ("80m", "2025-11-30", 9, 13, 25),
+        ])
+
+    def test_zone_from_prefix(self):
+        zone = contest_logs.zone_of_call
+        self.assertEqual([zone(c) for c in ("LU0ZZZ", "L33M", "JA0ZZZ", "7K0ZZZ", "K0ZZ", "AA0ZZ", "W0ZZZ", "VE0ZZ")],
+                         [13, 13, 25, 25, 4, 4, 4, 4])
+        self.assertEqual([zone(c) for c in ("KH6ZZ", "KL7ZZ", "KP2/PA0ZZZ", "LU0ZZZ/P", "DL0ZZZ/P", "G0ZZZ", "M0ZZZ")],
+                         [31, 1, 8, 13, 14, 14, 14])
+        self.assertEqual([zone(c) for c in ("UA0ZZZ", "RA9ZZ", "UA3ZZZ", "R7ZZ", "I0ZZZ", "VK0ZZ", "ZL0ZZ", "ZS0ZZ")],
+                         [18, 18, 16, 16, 15, 30, 32, 38])
+        self.assertEqual((zone("CX0ZZ"), zone("CW0Z"), zone("CT0ZZ"), zone("CE0ZZ")), (13, 13, 14, 12))
+        self.assertIsNone(zone("XX0ZZZ"))
+        self.assertIsNone(zone(""))
+
+    def test_wpx_lines(self):
+        log = ("QSO:   14035 CW 2025-05-24 0000 LU0ZZZ            599 0001  JA0ZZZ            599  0002     \n"
+               "QSO:    3512 CW 2025-05-24 0915 LU0ZZZ            599 0002  K0ZZ              599  0006     \n"
+               "QSO:    3512 CW 2025-05-24 0916 LU0ZZZ            599 0003  XX0ZZZ            599  0007     \n")
+        self.assertEqual(list(contest_logs.parse_qsos(log, zones_from_calls=True)),
+                         [("20m", "2025-05-24", 0, 13, 25), ("80m", "2025-05-24", 9, 13, 4)])
+
+    def test_years(self):
+        self.assertEqual(contest_logs.parse_years(["2005-2007", "2012", 2006]), [2005, 2006, 2007, 2012])
+
+    def test_index_and_prefix_filter(self):
+        # The site uses single quotes; accept both.
+        page = """<p><a href='lu0zzz.log'>LU0ZZZ</a></p> <a href="ja0zzz.log">x</a> <a href='l33m.log'>x</a> <a href='../'>up</a>"""
+        names = contest_logs._LINK.findall(page)
+        self.assertEqual(names, ["lu0zzz.log", "ja0zzz.log", "l33m.log"])
+        import re
+        wanted = re.compile(contest_logs.ARGENTINA, re.I)
+        self.assertEqual([n for n in names + ["az1a.log", "la1zz.log", "lz1zz.log", "ay5f.log"] if wanted.search(n)],
+                         ["lu0zzz.log", "l33m.log", "az1a.log", "ay5f.log"])
+
+
+class RbnTest(unittest.TestCase):
+    def test_days_and_names(self):
+        import datetime
+        span = rbn.days("2024-02-28", "2024-03-01")
+        self.assertEqual([d.isoformat() for d in span], ["2024-02-28", "2024-02-29", "2024-03-01"])
+        self.assertEqual(rbn.url_of(span[1]), "https://data.reversebeacon.net/rbn_history/20240229.zip")
+        self.assertEqual(rbn.path_of(Path("data"), span[1]), Path("data") / "2024" / "20240229.zip")
+        with self.assertRaises(ValueError):
+            rbn.days("2024-03-01", "2024-02-28")
+
+    def test_kept_file_is_not_downloaded_again_and_is_described(self):
+        import datetime, tempfile, zipfile
+        day = datetime.date(2024, 2, 29)
+        with tempfile.TemporaryDirectory() as folder:
+            target = rbn.path_of(Path(folder), day)
+            target.parent.mkdir(parents=True)
+            with zipfile.ZipFile(target, "w") as archive:
+                archive.writestr("20240229.csv", "callsign,freq,band,dx,db\nAA0ZZZ,3512.0,80m,LU0ZZZ,12\nJA0ZZZ,3512.1,80m,LU0ZZZ,7\n")
+            path, size, state = rbn.download(day, Path(folder))  # would need the network if it tried
+            self.assertEqual((path, state), (target, "kept"))
+            self.assertEqual(rbn.describe(path)[:2], ("callsign,freq,band,dx,db", 2))
+
+
+try:
+    import duckdb
+except ImportError:
+    duckdb = None
+
+
+@unittest.skipIf(duckdb is None, "DuckDB is not installed")
+class RbnParquetTest(unittest.TestCase):
+    NEW = ("callsign,de_pfx,de_cont,freq,band,dx,dx_pfx,dx_cont,mode,db,date,speed,tx_mode\n"
+           "JA0ZZZ,JA,AS,3512.1,80m,LU0ZZZ,LU,SA,CQ,7,2024-02-29 09:15:00,26,CW\n"
+           "AA0ZZZ,K,NA,14025.0,20m,LU0ZZZ,LU,SA,CQ,21,2024-02-29 00:01:10,30,CW\n"
+           "broken line\n")
+    OLD = ("callsign,de_pfx,de_cont,freq,band,dx,dx_pfx,dx_cont,mode,db,date\n"
+           "AA0ZZZ,K,NA,7010.0,40m,LU0ZZZ,LU,SA,CQ,15,2024-02-01 03:00:00\n")
+    OLDEST = ("AA0ZZZ,K,NA,3504.6,80m,AA9ZZZ,K,NA,CQ,35,2024-02-02 00:00:02+00\n"   # no header, "+00" on the time
+              "OY0ZZZ,OY,EU,3506,80m,AA9ZZZ,K,NA,CQ,14,2024-02-02 00:00:04+00\n")
+
+    def test_month_with_old_and_new_layouts(self):
+        import tempfile, zipfile
+        with tempfile.TemporaryDirectory() as folder:
+            data, out = Path(folder) / "rbn", Path(folder) / "parquet"
+            (data / "2024").mkdir(parents=True)
+            for name, text in (("20240201", self.OLD), ("20240202", self.OLDEST), ("20240229", self.NEW)):
+                with zipfile.ZipFile(data / "2024" / f"{name}.zip", "w") as archive:
+                    archive.writestr(f"{name}.csv", text)
+            self.assertEqual(rbn.months(data), [(2024, 2)])
+            self.assertEqual(rbn.month_to_parquet(data, out, 2024, 2, out / "_work"), 5)
+            path = rbn.parquet_path(out, 2024, 2).as_posix()
+            rows = duckdb.sql(f"SELECT de, band, db, hour(ts), speed, tx_mode FROM read_parquet('{path}') ORDER BY ts").fetchall()
+            self.assertEqual(rows, [("AA0ZZZ", "40m", 15, 3, None, None), ("AA0ZZZ", "80m", 35, 0, None, None),
+                                    ("OY0ZZZ", "80m", 14, 0, None, None), ("AA0ZZZ", "20m", 21, 0, 30, "CW"),
+                                    ("JA0ZZZ", "80m", 7, 9, 26, "CW")])
+            self.assertEqual(list((out / "_work").glob("*")), [])
+
+
+class BatchTest(unittest.TestCase):
+    def test_squares_and_chunks(self):
+        squares = batch.load_squares()
+        self.assertIn("GF05", squares)
+        self.assertIn("FD55", squares)
+        self.assertTrue(all(len(s) == 4 for s in squares))
+        self.assertLess(len(squares), len(batch.load_squares(antarctica=True)))
+        parts = [batch.chunk_of(squares, i, 7) for i in range(7)]
+        self.assertEqual(sorted(sum(parts, [])), sorted(squares))
+        with self.assertRaises(ValueError):
+            batch.chunk_of(squares, 7, 7)
+
+    def test_distance(self):
+        self.assertAlmostEqual(batch.distance_km((-34.6, -58.4), (40.4, -3.7)), 10040, delta=60)  # Buenos Aires-Madrid
+        self.assertEqual(batch.distance_km((10.0, 20.0), (10.0, 20.0)), 0.0)
+
+    def _run(self, workers):
+        # A stand-in voacapl program rather than a patched function: child processes do not inherit patches
+        # when Python starts them afresh (the default from 3.14), and this also exercises the real runner.
+        import stat, tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "itshfbc" / "run").mkdir(parents=True)
+            fake = folder / "voacapl"
+            fake.write_text(f'#!/bin/sh\ncp "{FIXTURES / "method25_sample.out"}" "$2/run/$4"\n')
+            fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+            rows = batch.run(["GF05", "IO91"], folder / "out", workers=workers, itshfbc=str(folder / "itshfbc"),
+                             binary=str(fake))
+            files = sorted(p.relative_to(folder / "out").as_posix() for p in (folder / "out").rglob("*.PRN"))
+            title, hist = parse_prn((folder / "out" / "GF" / "GF05-EU.PRN").read_text())
+            copies = [p.name for p in folder.glob("itshfbc_w*")]
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(files), 14)
+        self.assertIn("GF/GF05-EU.PRN", files)
+        self.assertIn("IO/IO91-JA.PRN", files)
+        self.assertIn("GF05 to EU (10 points)", title)
+        self.assertEqual(list(hist), ["80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m"])
+        london = next(r for r in rows if r["square"] == "IO91" and r["code"] == "EU")
+        self.assertEqual((london["points"], london["skipped"], london["failed"]), (9, 1, 0))  # London is in IO91
+        return copies
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in voacapl is a shell script")
+    def test_one_process(self):
+        self.assertEqual(self._run(1), [])
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in voacapl is a shell script")
+    def test_several_processes(self):
+        self.assertTrue(self._run(2))  # each process made its own copy of the VOACAP folder
+
+    @unittest.skipUnless(os.name == "posix", "the stand-in voacapl is a shell script")
+    def test_several_processes_started_afresh(self):
+        import multiprocessing
+        before = multiprocessing.get_start_method(allow_none=True)
+        multiprocessing.set_start_method("spawn", force=True)
+        try:
+            self.assertTrue(self._run(2))
+        finally:
+            multiprocessing.set_start_method(before, force=True)
+
+
+class LocatorTest(unittest.TestCase):
+    def test_four_characters(self):
+        self.assertEqual(locator_to_latlon("GF05"), (-34.5, -59.0))
+
+    def test_six_characters(self):
+        lat, lon = locator_to_latlon("gf05tj")
+        self.assertAlmostEqual(lat, -34.6042, places=3)
+        self.assertAlmostEqual(lon, -58.375, places=3)
+
+    def test_rejects_garbage(self):
+        with self.assertRaises(ValueError):
+            locator_to_latlon("ZZ99")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,124 @@
+# Weighting: what the prototype does and what is still open
+
+This is step 1.3 of the original plan ([BACKGROUND.md](BACKGROUND.md)). It records what the code does and what each experiment showed, so
+that the choices can be changed on purpose and not by accident. For when a band is really open, see
+[LOGS.md](LOGS.md); for the plan, [ROADMAP.md](ROADMAP.md).
+
+## What the code does (v0.1.0)
+
+The table reflects the first runs of 2026-12-08 (see "What the first runs showed" at the end).
+
+| Item | Today | Where |
+|---|---|---|
+| Model | VOACAP Method 25 (every mode), short path, CCIR coefficients | `deck.py` |
+| Antennas | Isotropic (`default/isotrope`, 0 dBi) at both ends | `deck.py` |
+| Destination | One point per region by default; several with `--spread` (`REGION_POINTS`) | `bands.py` |
+| Frequencies | HFTA: 3.6, 7.1, 10.1, 14.1, 18.1, 21.2, 24.9, 28.4 MHz | `bands.py` |
+| Time | 12 months x 24 UTC hours x SSN 5, 25, 50, 75, 100, 150 (1728 hours per band) | `bands.py` |
+| Power | 1.5 kW | `SystemParams` |
+| Noise | -145 dBW/Hz at 3 MHz | `SystemParams` |
+| Required SNR | 24 dB/Hz by default (OH6BG's usual value); 10 dB/Hz matches the real QSOs and N6BV better | `SystemParams` |
+| Minimum take-off angle | 0.1 degrees | `SystemParams` |
+| Angle used | ANGLE of every mode VOACAP finds, not only the most reliable one | `parse.py` |
+| A mode counts when | its REL > 0 (`--min-rel` changes it) | `histogram.py` |
+| Weight of a mode | 1 (`--weight count`) or REL (`--weight rel`) | `histogram.py` |
+| Bins | marker n covers n.00 to n.99; angles below 1 degree are left out (as OH6BG does) | `histogram.py` |
+| Rows | 1 to 35 degrees, each band normalised to 100 % over those rows | `histogram.py` |
+| Months and SSN levels | all weighted the same | `histogram.py` |
+
+## Open questions
+
+1. Count or REL weighting? With "count", a path that opens two days a month weighs the same as one open every day.
+2. Most reliable mode only or every mode? First runs point to every mode (see the end).
+3. Power, noise and required SNR: they decide when a band counts as open, mostly on the low bands.
+4. Minimum take-off angle: 0.1 degrees lets VOACAP report angles no real antenna serves.
+5. Should the six SSN levels weigh the same? A real solar cycle does not spend equal time at each.
+6. Angles above 35 degrees are dropped and the rest renormalised. The share dropped is printed (column `>35`).
+7. One centre point per destination, or several averaged as N6BV did?
+8. 160 m: VOACAP stops at 2 MHz. Options: no column, or reuse 80 m in the tool.
+
+N6BV's own description ("All the Right Angles", ARRL Antenna Book) should be read before closing 1 to 5.
+
+## How it will be judged
+
+Against N6BV's LU files, which I own: mean angle per band and histogram distance (`prngen compare`), then the
+figure of merit of a few antennas with one file and with the other. Suggested pass mark: within about 0.5 dB.
+
+## What the first runs showed (2026-12-08, Buenos Aires GF05 to EU, 11,576 km)
+
+Mean angle per band, degrees. N6BV is his LU to EU file.
+
+| Run | 80m | 40m | 30m | 20m | 17m | 15m | 12m | 10m |
+|---|---|---|---|---|---|---|---|---|
+| N6BV | 4.2 | 7.9 | 7.3 | 6.8 | 5.8 | 5.5 | 5.4 | 5.3 |
+| Method 30, most reliable mode | 1.2 | 7.6 | 8.3 | 7.5 | 6.6 | 7.0 | 8.0 | 7.3 |
+| Method 22, most reliable mode | - | 3.8 | 3.6 | 2.7 | 2.9 | 2.9 | 3.1 | 3.5 |
+| Method 25, every mode with REL > 0, count | - | 6.1 | 7.3 | 6.0 | 5.9 | 5.8 | 5.4 | 5.3 |
+
+- Method 30 beyond 10,000 km uses VOACAP's long-path model, which reports angles from a fixed set (3, 6, 8, 10,
+  12 degrees...). The histogram comes out in spikes. Not usable.
+- Method 22 forces the short-path model and the angles become continuous, but the most reliable mode is always the
+  one with the fewest hops, so the angles are too low.
+- Method 25 lists every mode. Counting each mode with REL > 0 lands within about 1 degree of N6BV from 30 m to 10 m.
+- 80 m never reaches REL > 0 with isotropic antennas, 1.5 kW and 24 dB/Hz. Power, noise and required SNR are the
+  next thing to settle.
+- VOACAP run time: 0.2 to 0.7 s per origin-destination pair (72 month-SSN runs, 24 hours, 8 bands).
+
+## Figure of merit against N6BV (2026-12-08, same path)
+
+`prngen fom`: horizontal dipole over flat, perfectly conducting ground at 10, 15, 20, 30 and 40 m; the figure of
+merit is the Terrain Analyzer's. Ours minus N6BV, dB, range over those heights.
+
+| Run | 80m | 40m | 30m | 20m | 17m | 15m | 12m | 10m |
+|---|---|---|---|---|---|---|---|---|
+| 1 point, SNR 24 | - | -2.4 to -1.4 | 0.0 to +0.3 | -0.8 to -0.2 | -0.2 to +0.1 | -0.3 to +0.4 | -0.3 to +0.2 | -0.2 to 0.0 |
+| 1 point, SNR 0 | +1.7 to +1.8 | -1.2 to -0.6 | -0.2 to +0.2 | -0.5 to -0.1 | -0.2 to +0.7 | -0.3 to +1.3 | -0.3 to +0.8 | -0.5 to +0.3 |
+| 10 points, SNR 10, below 1 degree left out | -0.2 | -1.6 to -0.9 | -0.8 to 0.0 | -0.7 to +0.2 | 0.0 to +0.5 | 0.0 to +1.0 | -0.2 to +1.0 | -0.1 to +0.9 |
+| same, SSN weighted as 1750-2008 | -0.3 | -1.7 to -0.9 | -0.9 to -0.1 | -0.8 to +0.2 | +0.1 to +0.4 | 0.0 to +0.9 | -0.1 to +0.9 | -0.2 to +0.7 |
+
+What each experiment showed:
+
+- Required SNR: 80 m is on a knife edge (from no data to +5 dB); 40 m improves by about 1 dB from 24 to 10 dB/Hz;
+  the high bands get slightly worse as the criterion loosens.
+- Man-made noise (145, 155, 164): does not move 40 m; 80 m swings from -12.9 to +2.6 dB. Not the explanation.
+- Ten points across Europe (`--spread`) instead of one: the spikes at the hop angles of one exact distance go away
+  and the histogram distance drops on every band (40 m: 43 % to 23 %).
+- Angles below 1 degree were being piled on marker 1; they are now left out, as OH6BG's analyzer does.
+- Sunspot level: on one point, 10 m averages 3.7 degrees with SSN 5/25/50 only and 5.8 with 75/100/150 only, so the
+  level matters. But weighting the six levels by the time real cycles spent near each (yearly means, old scale:
+  1954-2008 gives 13/22/15/9/24/18 %, 1750-2008 gives 23/21/20/16/12/7 %) changes the figure of merit by 0.1 to
+  0.3 dB only.
+
+Where it stands: a residual tilt with frequency. On 40 m our angles are lower than N6BV's (about 1 to 1.5 dB with
+this yardstick); on 15 to 10 m they are higher, up to 1 dB with the dipole at 10 m and within 0.5 dB from 20 m up.
+N6BV said in 2009 that his older statistics carried wrong low-frequency loss tables and fewer receiving points; it
+is not known which generation the LU file used here belongs to. One file cannot tell a flaw of the method from a
+feature of that file: the other LU destinations are the next check.
+
+## All seven LU destinations (2026-12-08, GF05, `--spread --snr 10`)
+
+56 points, 44 s of VOACAP in total (about 0.8 s per point). Same yardstick as above; ours minus N6BV, dB, range over
+dipole heights of 10 to 40 m. "none" = that file has no data for the band.
+
+| Destination | 80m | 40m | 30m | 20m | 17m | 15m | 12m | 10m |
+|---|---|---|---|---|---|---|---|---|
+| EU (10 points) | -0.2 | -1.6 to -0.9 | -0.8 to 0.0 | -0.7 to +0.2 | 0.0 to +0.5 | 0.0 to +1.0 | -0.2 to +1.0 | -0.1 to +0.9 |
+| US (9) | -2.3 to -2.1 | -2.3 to -1.0 | -1.0 to +0.1 | -0.1 to 0.0 | -0.2 to +0.9 | -0.3 to +1.1 | -0.5 to +0.7 | -0.2 to +0.7 |
+| AF (7) | -1.1 to -1.0 | -1.6 to -0.6 | -1.0 to +0.2 | -0.3 to +0.1 | -0.4 to +1.3 | -0.6 to +1.0 | -0.7 to -0.1 | -1.5 to +0.5 |
+| OC (7) | N6BV none | -1.4 to -1.0 | -1.7 to -0.8 | -0.9 to -0.1 | -0.3 to +1.0 | +0.1 to +0.9 | -1.3 to +0.8 | -1.4 to +0.5 |
+| JA (7) | both none | N6BV none | -1.1 to -0.4 | -3.5 to +0.1 | -2.9 to +0.7 | -2.5 to +0.6 | -2.1 to +0.7 | -1.4 to +0.6 |
+| AS (8) | ours none | -6.6 to -4.6 | -4.9 to -1.9 | -3.3 to +0.6 | -2.6 to +0.7 | -2.1 to +0.2 | -0.7 to +0.5 | -0.4 to -0.2 |
+| SA (8) | +3.3 to +3.4 | +2.6 to +4.6 | +0.4 to +5.1 | -1.1 to +3.1 | -1.5 to +4.3 | -1.5 to +6.0 | -0.2 to +5.8 | -1.6 to +11.2 |
+
+- 40 m and 30 m come out lower in angle than N6BV towards EU, US, AF and OC alike (1 to 2 dB on 40 m). It is
+  systematic, not a feature of the Europe file.
+- N6BV's LU files have no 80 m and no 40 m data towards JA, and no 80 m towards OC. Those files cannot be the only
+  truth for the low bands. N6BV himself said (Visalia 2009) that his older statistics used wrong low-frequency loss
+  tables and left blanks on 80 m for exotic paths.
+- Towards JA and AS (15,000 to 18,500 km) our angles are much lower than his from 20 m to 15 m with low antennas.
+  Not understood yet.
+- SA is a different regime: points from 1,100 km away, mean angles of 11 to 16 degrees and up to 13 % of the modes
+  above 35 degrees. The result depends mostly on which points define the region. Needs its own treatment.
+- 80 m towards JA: VOACAP's best median SNR is -25 dB/Hz with isotropic antennas, 35 dB short of opening, and its
+  best months (October to February) do not match the operator's experience (May to July and September to
+  November). Low bands on near-antipodal paths are outside what this model represents.

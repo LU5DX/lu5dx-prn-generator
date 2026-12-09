@@ -1,0 +1,467 @@
+"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-sql."""
+
+import argparse
+import os
+import sys
+import time
+from pathlib import Path
+
+from . import __version__
+from .bands import BANDS, DESTINATIONS, REGION_POINTS
+from .compare import compare
+from .fom import fom_rows
+from .deck import SystemParams, build_deck
+from .histogram import WEIGHTS, build_histogram, mean_angle
+from . import batch
+from . import logs as contest_logs
+from . import rbn
+from .locator import locator_to_latlon
+from .parse import parse_voacap
+from .prnfile import format_prn, parse_prn
+from .records import read_records, write_records
+from .runner import run_voacapl
+
+
+def _origin(args):
+    if args.locator:
+        return locator_to_latlon(args.locator)
+    if args.lat is None or args.lon is None:
+        sys.exit("give --locator or both --lat and --lon")
+    return args.lat, args.lon
+
+
+def _summary(hist, stats):
+    print(f"{'band':>5} {'open':>6} {'found':>6} {'mean':>6} {'<1':>6} {'>35':>6}")
+    for band, column in hist.items():
+        s = stats[band]
+        print(f"{band:>5} {s['open']:6d} {s['cells']:6d} {mean_angle(column):6.1f} {s['below_min']:5.1f}% {s['above_max']:5.1f}%")
+
+
+def cmd_generate(args):
+    origin = _origin(args)
+    dests = args.dest or list(DESTINATIONS)
+    for code in dests:
+        if code not in DESTINATIONS:
+            sys.exit(f"unknown destination {code!r}; known: {', '.join(DESTINATIONS)}")
+    sweep = len(args.snr) * len(args.noise) > 1
+    for snr, noise in ((s, n) for s in args.snr for n in args.noise):
+        # Several --snr or --noise values: one sub-folder per pair, so that file names stay as the tool expects.
+        outdir = Path(args.out) / f"snr_{snr:g}_noise_{noise:g}" if sweep else Path(args.out)
+        outdir.mkdir(parents=True, exist_ok=True)
+        system = SystemParams(power_kw=args.power, noise_dbw=noise, min_angle=args.min_angle, req_snr=snr)
+        for code in dests:
+            points = REGION_POINTS.get(code, ()) if args.spread else ()
+            points = points or (DESTINATIONS[code],)
+            records, elapsed = [], 0.0
+            for n, point in enumerate(points, 1):
+                deck = build_deck(origin, point, label_tx=args.name, label_rx=f"{code} {n}", system=system,
+                                  method=args.method)
+                if args.deck_only:
+                    path = outdir / (f"{args.name}-{code}.dat" if len(points) == 1 else f"{args.name}-{code}-{n}.dat")
+                    path.write_text(deck, newline="")
+                    print(f"wrote {path}")
+                    continue
+                text, seconds = run_voacapl(deck, Path(args.itshfbc), args.voacapl)
+                records += parse_voacap(text)  # every point pooled: each open mode counts the same
+                elapsed += seconds
+            if args.deck_only:
+                continue
+            hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel)
+            title = (f"{args.name} to {code} ({len(points)} point{'s' if len(points) > 1 else ''}) - "
+                     f"VOACAP method {args.method}, weight={args.weight}, SNR {snr:g} dB/Hz, "
+                     f"noise -{noise:g} dBW/Hz, lu5dx-prn-generator {__version__}")
+            wanted = {round(f, 1) for f in BANDS.values()}
+            write_records(outdir / f"{args.name}-{code}.records.csv.gz",
+                          [r for r in records if round(r.freq, 1) in wanted])
+            path = outdir / f"{args.name}-{code}.PRN"
+            path.write_text(format_prn(title, hist), newline="")
+            print(f"\n{path}  ({len(points)} point{'s' if len(points) > 1 else ''}, {elapsed:.1f} s of VOACAP)")
+            _summary(hist, stats)
+
+
+def cmd_parse(args):
+    bands = BANDS
+    if args.band:
+        bands = {name: float(mhz) for name, mhz in (item.split("=", 1) for item in args.band)}
+    text = Path(args.output).read_text(errors="replace")
+    hist, stats = build_histogram(parse_voacap(text), bands=bands, weight=args.weight, min_rel=args.min_rel)
+    _summary(hist, stats)
+    if args.prn:
+        Path(args.prn).write_text(format_prn(args.title, hist), newline="")
+        print(f"wrote {args.prn}")
+
+
+def cmd_weigh(args):
+    weights = {float(k): float(v) for k, v in (item.split("=", 1) for item in args.ssn_weights or [])}
+    records = read_records(args.records)
+    hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel, ssn_weights=weights)
+    _summary(hist, stats)
+    path = Path(args.prn)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    note = " ".join(f"{k:g}={v:g}" for k, v in sorted(weights.items())) or "equal"
+    path.write_text(format_prn(f"{args.title} - weight={args.weight}, SSN weights {note}", hist), newline="")
+    print(f"wrote {path}")
+
+
+def _load_counts(path):
+    """Read a counts file back: {(year, mode): Counter}, in file order."""
+    import csv
+    from collections import Counter
+    rows = {}
+    with path.open(newline="") as handle:
+        for r in csv.DictReader(handle):
+            key = (r["band"], r["date"], int(r["utc_hour"]), int(r["zone_sent"]), int(r["zone_received"]))
+            rows.setdefault((int(r["year"]), r["mode"]), Counter())[key] += int(r["qsos"])
+    return rows
+
+
+def _save_counts(path, rows, done):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as handle:
+        handle.write("year,mode,band,date,utc_hour,zone_sent,zone_received,qsos\n")
+        for (year, mode), counts in sorted(rows.items()):
+            for key in sorted(counts):
+                handle.write(f"{year},{mode}," + ",".join(str(v) for v in key) + f",{counts[key]}\n")
+    Path(str(path) + ".done").write_text("".join(f"{y} {m}\n" for y, m in sorted(done)))
+
+
+def cmd_logs(args):
+    years = contest_logs.parse_years(args.year)
+    out = Path(args.out or f"out/logs/{args.contest}.csv")
+    marker = Path(str(out) + ".done")
+    rows, done = {}, set()  # done: contests read completely, including those with no matching log
+    if out.is_file() and not args.fresh:
+        rows = _load_counts(out)
+        if marker.is_file():
+            done = {(int(y), m) for y, m in (line.split() for line in marker.read_text().splitlines() if line.strip())}
+        else:
+            # A file from before the marker existed: its last contest may have been cut short. Read it again.
+            order = {m: i for i, m in enumerate(args.mode)}
+            last = max(rows, key=lambda k: (k[0], order.get(k[1], 0)), default=None)
+            rows.pop(last, None)
+            done = set(rows)
+        rows = {k: v for k, v in rows.items() if k in done}
+        print(f"resuming {out}: {len(done)} contests already read")
+    failed = None
+    for year in years:
+        for mode in args.mode:
+            label = f"{year} {mode}"
+            if (year, mode) in done:
+                continue
+
+            def progress(count, total, name, label=label):
+                print(f"\r{label}: {count}/{total} logs", end="", flush=True)
+
+            try:
+                counts, logs_read = contest_logs.collect(year, mode, args.pattern, progress=progress,
+                                                           contest=args.contest)
+            except contest_logs.NotPublished:
+                print(f"{label}: not published")
+                continue
+            except OSError as error:
+                failed = f"{label}: {error}"
+                break
+            print(f"\r{label}: {logs_read} logs, {sum(counts.values())} QSOs")
+            done.add((year, mode))
+            if logs_read:
+                rows[(year, mode)] = counts
+            _save_counts(out, rows, done)  # after every contest, so nothing is lost if the next one fails
+        if failed:
+            break
+    if failed:
+        print(f"\nSTOPPED, the network failed: {failed}")
+        print(f"Nothing after that was read. What was complete is saved in {out}; run the same command again to go on.")
+        sys.exit(1)
+    if not rows:
+        sys.exit("no log matched: the index pages could not be read as expected, or the pattern matches nothing")
+    print(f"wrote {out}")
+    bands = [name for _, _, name in contest_logs._BANDS]
+    for zone in args.zone or []:
+        print(f"\nQSOs with CQ zone {zone}, by band and UTC hour (every contest and both days added)")
+        print(f"{'band':>5}" + "".join(f"{h:>5d}" for h in range(24)) + f"{'all':>7}")
+        for band in bands:
+            row = [sum(n for counts in rows.values() for (b, _, h, _, z), n in counts.items()
+                       if b == band and h == hour and z == zone) for hour in range(24)]
+            print(f"{band:>5}" + "".join(f"{n or '.':>5}" for n in row) + f"{sum(row):>7}")
+        if len(rows) > 1:
+            print(f"\nQSOs with CQ zone {zone}, by contest and band")
+            print(f"{'contest':>8}" + "".join(f"{b:>7}" for b in bands))
+            for (year, mode), counts in sorted(rows.items()):
+                row = [sum(n for (b, _, _, _, z), n in counts.items() if b == band and z == zone) for band in bands]
+                print(f"{year} {mode:>3}" + "".join(f"{n or '.':>7}" for n in row))
+
+
+def cmd_rbn_fetch(args):
+    folder = Path(args.data)
+    total = new = 0
+    started = time.perf_counter()
+    last = None
+    for day in rbn.days(args.first, args.last):
+        try:
+            path, size, state = rbn.download(day, folder)
+        except OSError as error:
+            print(f"\nSTOPPED, the network failed: {error}")
+            print("What was downloaded is kept; run the same command again to go on.")
+            sys.exit(1)
+        print(f"{day}  {size / 1e6:8.1f} MB  {state}")
+        total += size
+        if state == "new":
+            new += size
+            time.sleep(args.delay)  # be gentle with the RBN server
+        if size:
+            last = path
+    elapsed = time.perf_counter() - started
+    print(f"\n{total / 1e6:.1f} MB in {folder} for these days; {new / 1e6:.1f} MB downloaded now in {elapsed:.0f} s")
+    if last:
+        header, lines, size = rbn.describe(last)
+        print(f"\n{last.name}: {lines} spots, {size / 1e6:.1f} MB uncompressed")
+        print(f"columns: {header}")
+
+
+def cmd_rbn_parquet(args):
+    try:
+        import duckdb  # noqa: F401
+    except ImportError:
+        sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    folder, out = Path(args.data), Path(args.out)
+    todo = rbn.months(folder)
+    if not todo:
+        sys.exit(f"no daily zip files under {folder}")
+    started = time.perf_counter()
+    total = 0
+    for year, month in todo:
+        target = rbn.parquet_path(out, year, month)
+        again = args.redo and args.redo[0] <= f"{year}-{month:02d}" <= args.redo[1]
+        if target.is_file() and not args.fresh and not again:
+            continue
+        rows = rbn.month_to_parquet(folder, out, year, month, out / "_work")
+        total += rows
+        size = target.stat().st_size / 1e6 if target.is_file() else 0.0
+        print(f"{year}-{month:02d}  {rows:>11,d} spots  {size:8.1f} MB", flush=True)
+    files = list(out.glob("year=*/*.parquet"))
+    print(f"\n{total:,d} spots converted now in {time.perf_counter() - started:.0f} s; "
+          f"{len(files)} monthly files, {sum(f.stat().st_size for f in files) / 1e9:.2f} GB in {out}")
+
+
+def cmd_rbn_sql(args):
+    try:
+        import duckdb
+    except ImportError:
+        sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    files = (Path(args.parquet) / "year=*" / "*.parquet").as_posix()
+    if not list(Path(args.parquet).glob("year=*/*.parquet")):
+        sys.exit(f"no Parquet files under {args.parquet}: run rbn-parquet first")
+    query = Path(args.file).read_text() if args.file else args.sql
+    if not query:
+        sys.exit("give a query, or --file with one")
+    con = duckdb.connect()
+    con.execute(f"CREATE VIEW rbn AS SELECT * FROM read_parquet('{files}')")
+    started = time.perf_counter()
+    result = con.sql(query)
+    if result is not None:
+        result.show(max_rows=args.rows, max_width=200)
+    print(f"{time.perf_counter() - started:.1f} s")
+
+
+def cmd_batch(args):
+    squares = [s.upper() for s in args.squares] if args.squares else batch.load_squares(args.antarctica)
+    squares = batch.chunk_of(squares, args.chunk, args.chunks)
+    if args.limit:
+        squares = squares[:args.limit]
+    out = Path(args.out)
+    import shutil
+    if not (Path(args.itshfbc).expanduser() / "run").is_dir() or not shutil.which(args.voacapl):
+        sys.exit(f"voacapl or its folder {args.itshfbc} is missing: every point would fail")
+    print(f"{len(squares)} squares, {len(squares) * len(DESTINATIONS)} destination files, {args.workers} processes")
+    started = time.perf_counter()
+
+    def progress(done, total, result):
+        if done % 7 == 0 or result["failed"]:
+            note = f"  {result['failed']} points failed" if result["failed"] else ""
+            print(f"{done}/{total}  {result['square']}-{result['code']}  {result['seconds']:.0f} s{note}", flush=True)
+
+    rows = batch.run(squares, out, workers=args.workers, snr=args.snr, weight=args.weight,
+                     itshfbc=args.itshfbc, binary=args.voacapl, progress=progress)
+    elapsed = time.perf_counter() - started
+    with (out / f"summary-{args.chunk}-of-{args.chunks}.csv").open("w", newline="") as handle:
+        bands = list(BANDS)
+        handle.write("square,destination,points,failed,skipped,seconds," + ",".join(f"open_{b}" for b in bands) + "\n")
+        for r in sorted(rows, key=lambda r: (r["square"], r["code"])):
+            handle.write(f"{r['square']},{r['code']},{r['points']},{r['failed']},{r['skipped']},{r['seconds']:.1f},"
+                         + ",".join(str(r["open"][b]) for b in bands) + "\n")
+    failed = sum(r["failed"] for r in rows)
+    print(f"\n{len(squares)} squares in {elapsed:.0f} s: {elapsed / max(1, len(squares)):.1f} s per square; "
+          f"{sum(r['points'] for r in rows)} points used, {failed} failed, {sum(r['skipped'] for r in rows)} skipped")
+
+
+def _pairs(args):
+    """(ours, reference) file pairs. Either side may be a folder: files are matched by name, sub-folders included."""
+    ours_path, ref_path = Path(args.ours), Path(args.reference)
+    refs = sorted(p for p in ref_path.iterdir() if p.suffix.lower() == ".prn") if ref_path.is_dir() else [ref_path]
+    pairs = []
+    for ref in refs:
+        if ours_path.is_dir():
+            pairs += [(p, ref) for p in sorted(ours_path.rglob("*")) if p.is_file() and p.name.lower() == ref.name.lower()]
+        else:
+            pairs.append((ours_path, ref))
+    if not pairs:
+        sys.exit(f"nothing under {ours_path} is named like the reference files in {ref_path}")
+    return pairs
+
+
+def cmd_compare(args):
+    for path, ref_path in _pairs(args):
+        _, ref = parse_prn(ref_path.read_text(errors="replace"))
+        _, ours = parse_prn(path.read_text(errors="replace"))
+        rows = compare(ours, ref)
+        print(f"\n{path}")
+        print(f"{'band':>5} {'ours':>6} {'ref':>6} {'diff':>6} {'dist':>6}")
+        for row in rows:
+            print(f"{row['band']:>5} {row['mean_ours']:6.1f} {row['mean_ref']:6.1f} "
+                  f"{row['mean_ours'] - row['mean_ref']:+6.1f} {row['distance']:5.1f}%")
+        if rows:
+            print(f"{'all':>5} {'':6} {'':6} {'':6} {sum(r['distance'] for r in rows) / len(rows):5.1f}%")
+        bands = [b for b in (args.detail or []) if b in ours and b in ref]
+        if bands:
+            # Ours minus reference, in percentage points, after normalising both columns to 100.
+            print("\nours minus reference per angle (percentage points)")
+            print(f"{'Elev':>5}" + "".join(f"{b:>7}" for b in bands))
+            share = lambda col: {a: 100.0 * v / (sum(col.values()) or 1.0) for a, v in col.items()}
+            norm = {b: (share(ours[b]), share(ref[b])) for b in bands}
+            for angle in range(1, 36):
+                print(f"{angle:5d}" + "".join(f"{norm[b][0].get(angle, 0.0) - norm[b][1].get(angle, 0.0):+7.1f}"
+                                               for b in bands))
+
+
+def cmd_fom(args):
+    for path, ref_path in _pairs(args):
+        _, ref = parse_prn(ref_path.read_text(errors="replace"))
+        _, ours = parse_prn(path.read_text(errors="replace"))
+        rows = fom_rows(ours, ref, args.height)
+        print(f"\n{path}")
+        print("FOM difference, ours minus reference (dB), dipole over flat perfect ground; best height 5 to 60 m")
+        print(f"{'band':>5}" + "".join(f"{h:>6g}m" for h in args.height) + f"{'best':>8}{'ref':>6}")
+        worst = 0.0
+        for row in rows:
+            cells = "".join(f"{'-':>7}" if d is None else f"{d:+7.2f}" for d in row["diffs"])
+            best = "".join(f"{'-':>6}" if b is None else f"{b:5d}m" for b in (row["best_ours"], row["best_ref"]))
+            print(f"{row['band']:>5}{cells}  {best}")
+            worst = max([worst] + [abs(d) for d in row["diffs"] if d is not None])
+        print(f"largest difference: {worst:.2f} dB")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="prngen", description=__doc__)
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def weighting(p):
+        p.add_argument("--weight", choices=WEIGHTS, default="count")
+        p.add_argument("--min-rel", type=float, default=0.0, help="count only cells with REL above this (0 to 1)")
+
+    g = sub.add_parser("generate", help="run VOACAP for one origin and write one .PRN per destination")
+    g.add_argument("--name", required=True, help="origin name, used in file names (for example LU)")
+    g.add_argument("--locator", help="Maidenhead locator of the origin, 4 or 6 characters")
+    g.add_argument("--lat", type=float)
+    g.add_argument("--lon", type=float)
+    g.add_argument("--dest", action="append", help="destination code; repeat it, default: all")
+    g.add_argument("--out", default="out")
+    g.add_argument("--itshfbc", default="~/itshfbc")
+    g.add_argument("--voacapl", default="voacapl", help="voacapl binary")
+    g.add_argument("--power", type=float, default=1.5, help="kW")
+    g.add_argument("--noise", type=float, nargs="+", default=[145.0],
+                   help="man-made noise at 3 MHz, -dBW/Hz (145 residential, 155 rural, 164 remote); several values sweep")
+    g.add_argument("--min-angle", type=float, default=0.1, help="degrees")
+    g.add_argument("--snr", type=float, nargs="+", default=[24.0],
+                   help="required SNR, dB/Hz; several values write one sub-folder each")
+    g.add_argument("--method", type=int, default=25,
+                   help="VOACAP method: 25 every mode (default), 22 most reliable mode on the short-path model, "
+                        "30 smoothed short/long path")
+    g.add_argument("--spread", action="store_true",
+                   help="use several points per destination region where defined (bands.REGION_POINTS)")
+    g.add_argument("--deck-only", action="store_true", help="write the VOACAP input decks and stop")
+    weighting(g)
+    g.set_defaults(func=cmd_generate)
+
+    p = sub.add_parser("parse", help="build the histogram from an existing VOACAP output (Method 25 or 20/21/22/30)")
+    p.add_argument("output")
+    p.add_argument("--band", action="append", metavar="NAME=MHZ", help="for example 40m=7.2; default: HFTA bands")
+    p.add_argument("--prn", help="write a .PRN file here")
+    p.add_argument("--title", default="VOACAP elevation-angle statistics")
+    weighting(p)
+    p.set_defaults(func=cmd_parse)
+
+    w = sub.add_parser("weigh", help="rebuild a .PRN from saved records with another weighting, without VOACAP")
+    w.add_argument("records", help="the .records.csv.gz file that generate writes")
+    w.add_argument("--prn", required=True, help="write the .PRN file here")
+    w.add_argument("--ssn-weights", nargs="+", metavar="SSN=FACTOR",
+                   help="weight per sunspot level, for example 5=2 25=2 150=0.5; levels not named keep 1, 0 drops one")
+    w.add_argument("--title", default="VOACAP elevation-angle statistics")
+    weighting(w)
+    w.set_defaults(func=cmd_weigh)
+
+    c = sub.add_parser("compare", help="compare one of our .PRN files with a reference one")
+    c.add_argument("ours", help="a .PRN file, or a folder searched for files named like the reference")
+    c.add_argument("reference", help="a .PRN file, or a folder of them")
+    c.add_argument("--detail", nargs="+", metavar="BAND", help="also print the difference per angle for these bands")
+    c.set_defaults(func=cmd_compare)
+
+    f = sub.add_parser("fom", help="figure of merit of a dipole at several heights with our file and a reference")
+    f.add_argument("ours", help="a .PRN file, or a folder searched for files named like the reference")
+    f.add_argument("reference", help="a .PRN file, or a folder of them")
+    f.add_argument("--height", type=float, nargs="+", default=[10, 15, 20, 30, 40], help="metres")
+    f.set_defaults(func=cmd_fom)
+
+    lg = sub.add_parser("logs", help="count QSOs between CQ zones in the CQ WW or CQ WPX public logs")
+    lg.add_argument("--year", nargs="+", required=True, help="years or ranges, for example 2005-2025")
+    lg.add_argument("--mode", nargs="+", choices=("cw", "ph"), default=["ph", "cw"])
+    lg.add_argument("--pattern", default=contest_logs.ARGENTINA,
+                    help="regular expression on the log file name (default: Argentine prefixes)")
+    lg.add_argument("--contest", choices=sorted(contest_logs.CONTESTS), default="cqww",
+                    help="cqwpx has no zone in the exchange: zones are guessed from a short prefix table")
+    lg.add_argument("--out", help="default: out/logs/<contest>.csv")
+    lg.add_argument("--fresh", action="store_true", help="ignore what the output file already holds and start again")
+    lg.add_argument("--zone", type=int, nargs="+", help="also print a table by UTC hour for these CQ zones")
+    lg.set_defaults(func=cmd_logs)
+
+    rf = sub.add_parser("rbn-fetch", help="download Reverse Beacon Network daily files (kept on disk, resumable)")
+    rf.add_argument("first", help="first day, YYYY-MM-DD")
+    rf.add_argument("last", help="last day, YYYY-MM-DD")
+    rf.add_argument("--data", default="out/rbn", help="folder for the zip files, one sub-folder per year")
+    rf.add_argument("--delay", type=float, default=1.0, help="seconds between downloads")
+    rf.set_defaults(func=cmd_rbn_fetch)
+
+    rp = sub.add_parser("rbn-parquet", help="convert the RBN daily files to one Parquet file per month (needs duckdb)")
+    rp.add_argument("--data", default="out/rbn", help="folder with the daily zip files")
+    rp.add_argument("--out", default="out/rbn-parquet")
+    rp.add_argument("--fresh", action="store_true", help="convert again the months already done")
+    rp.add_argument("--redo", nargs=2, metavar=("FIRST", "LAST"), help="convert again the months from FIRST to LAST (YYYY-MM)")
+    rp.set_defaults(func=cmd_rbn_parquet)
+
+    rq = sub.add_parser("rbn-sql", help="run an SQL query on the RBN Parquet files; the table is called rbn")
+    rq.add_argument("sql", nargs="?", help="columns: de, de_pfx, de_cont, freq, band, dx, dx_pfx, dx_cont, mode, db, ts, speed, tx_mode")
+    rq.add_argument("--file", help="read the query from this file instead")
+    rq.add_argument("--parquet", default="out/rbn-parquet")
+    rq.add_argument("--rows", type=int, default=200, help="most rows to print")
+    rq.set_defaults(func=cmd_rbn_sql)
+
+    b = sub.add_parser("generate-batch", help="generate the .PRN files of many 4-character squares")
+    b.add_argument("--squares", nargs="+", help="these squares only (default: every square with land, data/squares.csv)")
+    b.add_argument("--antarctica", action="store_true", help="include the squares south of 60 S")
+    b.add_argument("--chunk", type=int, default=0, help="which part of the list to do, counting from 0")
+    b.add_argument("--chunks", type=int, default=1, help="into how many parts the list is split")
+    b.add_argument("--limit", type=int, help="stop after this many squares (for a trial)")
+    b.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="VOACAP processes at a time")
+    b.add_argument("--snr", type=float, default=10.0, help="required SNR, dB/Hz")
+    b.add_argument("--weight", choices=WEIGHTS, default="count")
+    b.add_argument("--out", default="out/batch")
+    b.add_argument("--itshfbc", default="~/itshfbc")
+    b.add_argument("--voacapl", default="voacapl")
+    b.set_defaults(func=cmd_batch)
+
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

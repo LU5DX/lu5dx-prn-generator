@@ -1,0 +1,85 @@
+name: Generate batch
+
+# Run by hand from the Actions tab. Splits the list of land squares into chunks, one job per chunk, and leaves the
+# .PRN files of each chunk as an artifact. Start with a trial: chunks 1 and a small limit.
+on:
+  workflow_dispatch:
+    inputs:
+      chunks:
+        description: "Into how many jobs the list is split (20 run at a time; at most 256)"
+        required: true
+        default: "1"
+      limit:
+        description: "Squares per job, for a trial (empty = all of them)"
+        required: false
+        default: ""
+      squares:
+        description: "Only these squares, separated by spaces (empty = every square with land)"
+        required: false
+        default: ""
+      snr:
+        description: "Required SNR, dB/Hz"
+        required: true
+        default: "10"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - id: list
+        env:
+          CHUNKS: ${{ inputs.chunks }}
+        run: echo "matrix=$(seq 0 $((CHUNKS - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  generate:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran build-essential automake autoconf
+
+      - name: Build and install voacapl
+        run: |
+          git clone --depth 1 https://github.com/jawatson/voacapl.git "$RUNNER_TEMP/voacapl"
+          cd "$RUNNER_TEMP/voacapl"
+          autoreconf -f -i
+          ./configure
+          make
+          sudo make install
+          makeitshfbc
+
+      - name: Generate
+        env:
+          CHUNK: ${{ matrix.chunk }}
+          CHUNKS: ${{ inputs.chunks }}
+          LIMIT: ${{ inputs.limit }}
+          SQUARES: ${{ inputs.squares }}
+          SNR: ${{ inputs.snr }}
+        run: |
+          args=(--chunk "$CHUNK" --chunks "$CHUNKS" --snr "$SNR" --workers "$(nproc)")
+          if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
+          if [ -n "$SQUARES" ]; then args+=(--squares $SQUARES); fi
+          python3 -m prngen.cli generate-batch "${args[@]}" | tee batch-log.txt
+          {
+            echo '```'
+            tail -n 2 batch-log.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cp batch-log.txt out/batch/log-$CHUNK.txt
+          tar -czf "prn-batch-$CHUNK.tar.gz" -C out batch
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prn-batch-${{ matrix.chunk }}
+          path: prn-batch-${{ matrix.chunk }}.tar.gz
