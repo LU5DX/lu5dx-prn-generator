@@ -109,6 +109,36 @@ known failure of the model, where real openings exist. The result is kept as Git
 disk under `out/world`; it is not published. It is version 0: to be regenerated once the low-band rule exists,
 and it still lacks the small-island DXCC entities and Antarctica.
 
+## More destinations (open, 2026-12-09)
+
+Seven regions are too few. From W1, Morocco is not South Africa; from Buenos Aires, Spain is not Romania, Latvia
+or European Russia. The seven stay as they are for now; this is to be decided after the low-band rule.
+
+How fine: by CQ zone (40) or by ITU zone (75)? Points in favour of CQ zones:
+
+- They separate every example above: Morocco is zone 33 and South Africa 38; Spain 14, Latvia 15, European Russia
+  16, Romania 20.
+- The observed data is keyed the same way. The CQ WW exchange is the CQ zone, and RBN spots can be mapped to it by
+  prefix, so each destination can be checked against real openings. Nothing comparable exists by ITU zone.
+- Cost. Compute grows with the number of destination points, not of destinations: today 56 points per square. Forty
+  zones with about three points each would be 120 points, roughly twice the 95 job-hours of the first run. ITU
+  zones would double that again.
+- Size. As .PRN text, 40 files of 2.3 kB per square are about 890 MB for 9,631 squares. In the compact format of
+  [BACKGROUND.md](BACKGROUND.md) (one byte per band and angle) it is about 12 kB per square, 120 MB in all before
+  compression.
+
+Generate it, or tell users how to get more detail? Both, with the split in the right place:
+
+- Generate at the fine level (one histogram per zone) and keep, with each band, how many modes are behind it, not
+  only the percentages. Then any coarser destination ("Europe" = zones 14, 15, 16 and 20) is a weighted sum that the
+  Terrain Analyzer can build on the spot, with the weights the user chooses. The contest logs can supply sensible
+  default weights: how many QSOs each zone gives from a given origin.
+- For anything else (a single country, a DXpedition target, other parameters), the workflow already runs from a fork
+  with nothing to install. That needs a short how-to, not more precomputed data.
+
+To settle before doing it: the points that represent each zone (large zones need several), what a zone means for an
+origin inside it or next to it (the South America problem again), and the cap of 12 destinations in the tool.
+
 ## Next steps, in order
 
 1. Make the crossing of logs and VOACAP a command (`cross`), with the official smoothed sunspot series (old scale,
@@ -121,7 +151,8 @@ and it still lacks the small-island DXCC entities and Antarctica.
    160 m gets (the 80 m statistics as a stand-in, or "not available").
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
-5. Revisit the regions: South America from LU, South Asia, and the zones that correspond to each list of points.
+5. Decide the destinations: by CQ zone, as argued above, which also replaces the regions that do not work today
+   (South America from LU, South Asia).
 6. Then, and only then: more destinations (about 20), every 4-character square with land, the compact file format,
    publication, and loading by locator in the Terrain Analyzer.
 
