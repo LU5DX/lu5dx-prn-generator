@@ -295,6 +295,26 @@ class RbnParquetTest(unittest.TestCase):
                                     ("JA0ZZZ", "80m", 7, 9, 26, "CW")])
             self.assertEqual(list((out / "_work").glob("*")), [])
 
+    def test_openings_count_only_confirmed_callsigns(self):
+        import tempfile, zipfile
+        text = ("callsign,de_pfx,de_cont,freq,band,dx,dx_pfx,dx_cont,mode,db,date,speed,tx_mode\n"
+                "JA0ZZZ,JA,AS,3512.1,80m,LU0ZZZ,LU,SA,CQ,7,2024-02-29 09:15:00,26,CW\n"     # confirmed: two skimmers
+                "AA0ZZZ,K,NA,3512.1,80m,LU0ZZZ,LU,SA,CQ,21,2024-02-29 03:01:10,30,CW\n"
+                "JA0ZZZ,JA,AS,3512.1,80m,LU0ZZZ,LU,SA,CQ,9,2024-02-29 09:40:00,26,CW\n"
+                "JA1ZZZ,JA,AS,3520.0,80m,LU9ZZX,LU,SA,CQ,5,2024-02-29 15:15:00,26,CW\n"     # one skimmer only: dropped
+                "JA0ZZZ,JA,AS,1822.0,160m,LU0ZZZ,LU,SA,CQ,5,2024-02-29 09:20:00,26,CW\n")   # other band, one skimmer
+        with tempfile.TemporaryDirectory() as folder:
+            data, out = Path(folder) / "rbn", Path(folder) / "parquet"
+            (data / "2024").mkdir(parents=True)
+            with zipfile.ZipFile(data / "2024" / "20240229.zip", "w") as archive:
+                archive.writestr("20240229.csv", text)
+            rbn.month_to_parquet(data, out, 2024, 2, out / "_work")
+            target = Path(folder) / "openings" / "2024-02.parquet"
+            self.assertEqual(rbn.month_openings(rbn.parquet_path(out, 2024, 2), target), 2)
+            rows = duckdb.sql(f"SELECT band, dx_pfx, de_pfx, year, month, utc_hour, spots, days, stations, skimmers "
+                              f"FROM read_parquet('{target.as_posix()}') ORDER BY de_pfx").fetchall()
+            self.assertEqual(rows, [("80m", "LU", "JA", 2024, 2, 9, 2, 1, 1, 1), ("80m", "LU", "K", 2024, 2, 3, 1, 1, 1, 1)])
+
 
 class BatchTest(unittest.TestCase):
     def test_squares_and_chunks(self):

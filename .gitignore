@@ -11,3 +11,4 @@ work/
 
 # N6BV / ARRL .PRN files and anything else that must not be published
 private/
+.tmp/

@@ -154,3 +154,47 @@ def month_to_parquet(folder: Path, out: Path, year: int, month: int, work: Path)
     finally:
         for path in extracted:
             path.unlink(missing_ok=True)
+
+
+# --- Observed openings -----------------------------------------------------------------------------------------
+
+OPENINGS_SQL = """
+COPY (
+    WITH real_calls AS (
+        SELECT dx, band, CAST(ts AS DATE) AS day
+        FROM read_parquet('{source}')
+        GROUP BY ALL
+        HAVING count(DISTINCT de) >= {min_skimmers}
+    )
+    SELECT r.band, r.dx_pfx, r.dx_cont, r.de_pfx, r.de_cont,
+           year(r.ts) AS year, month(r.ts) AS month, hour(r.ts) AS utc_hour,
+           count(*) AS spots,
+           count(DISTINCT CAST(r.ts AS DATE)) AS days,
+           count(DISTINCT r.dx) AS stations,
+           count(DISTINCT r.de) AS skimmers
+    FROM read_parquet('{source}') r
+    JOIN real_calls c ON c.dx = r.dx AND c.band = r.band AND c.day = CAST(r.ts AS DATE)
+    GROUP BY ALL
+) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
+"""
+
+
+def month_openings(source: Path, target: Path, min_skimmers: int = 2) -> int:
+    """Summarise one monthly Parquet file into observed openings. Returns the number of rows written.
+
+    Only spots of callsigns confirmed that day on that band by at least min_skimmers different skimmers count.
+    The rule works day by day, so each month can be done on its own: the whole archive at once does not fit.
+    No callsign is kept in the result.
+    """
+    import duckdb
+
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    con = duckdb.connect()
+    con.execute(OPENINGS_SQL.format(source=Path(source).as_posix(), target=part.as_posix(),
+                                    min_skimmers=int(min_skimmers)))
+    rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
+    con.close()
+    part.replace(target)
+    return rows

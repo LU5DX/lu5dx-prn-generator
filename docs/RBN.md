@@ -12,6 +12,7 @@ the RBN community. Pending: write to them when there is something to show.
 | Download | `prngen rbn-fetch 2009-02-21 2026-12-07` | 6,500 daily files, 24.6 GB, in `out/rbn/<year>/` | 6 h 34 min |
 | Convert | `prngen rbn-parquet` (needs `pip install duckdb`) | 215 monthly Parquet files, 19.3 GB, in `out/rbn-parquet/year=<year>/` | 2 h 11 min |
 | Query | `prngen rbn-sql "SELECT ... FROM rbn"` | 2,380,810,850 spots | 12 to 14 s for a full scan |
+| Summarise | `prngen rbn-openings` | `out/rbn-openings.parquet`: 44,233,460 rows, 2,340,731,362 confirmed spots, 118 MB | 29 min |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so
 the local copy is for speed and to avoid asking the RBN server for the same files again.
@@ -79,6 +80,38 @@ New Zealand, Australia and Hawaii on 2 to 6, and in Japan on one. So 160 m opens
 and Europe and rarely towards Japan, which agrees with the contest logs. VOACAP has no 160 m, but this is enough to
 build when the band opens from observation, at least towards those two regions. It is one station with a very good
 antenna and it only counts when calling CQ: a ceiling for the area, not an average.
+
+## The table of observed openings (2026-12-09)
+
+`prngen rbn-openings` applies the confirmation rule to the whole archive and writes one row per band, country of the
+station heard, country of the skimmer, year, month and UTC hour, with the confirmed spots, the different days, the
+different stations and the different skimmers. No callsign is kept. `prngen rbn-sql` exposes it as the table
+`openings`, next to `rbn`.
+
+- 98.3 % of the spots are confirmed (2,340.7 of 2,380.8 million); the rule removes 40 million.
+- It has to be done month by month. The rule works day by day, so nothing is lost; a first attempt on the whole
+  archive at once filled 90 GB of temporary disk space and failed.
+- This is the observed side of the low-band rule, and it covers any pair of countries, not only paths from here.
+
+## 160 m from Argentina and Uruguay, by UTC hour (2026-12-09)
+
+`queries/160m-by-hour.sql`, on the table `openings`; it answers in under a second.
+
+| Towards | Open | Peak |
+|---|---|---|
+| Europe | 22 to 04 UTC | 01 to 02 UTC |
+| North America | 23 to 03 UTC, and again 08 to 09 UTC | 09 UTC |
+| Oceania | 07 to 10 UTC | 08 to 09 UTC |
+| Africa | 23 to 04 UTC | 00 UTC |
+| Asia | almost nothing | |
+
+- The windows follow darkness: Europe from sunset here until sunrise there; North America at our sunset and, stronger,
+  at our sunrise; Oceania only at our sunrise. Everything closes at 10 UTC and 11 to 15 UTC is empty.
+- VOACAP has no 160 m, so this is where "when does it open" comes from for that band.
+- Known limit of the confirmation rule: towards Europe there are 96 day-hours between 16 and 20 UTC (23, 10, 16, 15
+  and 32), early to mid afternoon here, which cannot be real on 160 m. That is about 3 % of the total towards
+  Europe. Two skimmers can make the same misreading of a station near them. They fall outside any possible window,
+  so the low-band rule has to discard hours with daylight at both ends rather than trust the count alone.
 
 ## What has to be handled before using it
 

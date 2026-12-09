@@ -1,4 +1,4 @@
-"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-sql."""
+"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-sql."""
 
 import argparse
 import os
@@ -256,6 +256,8 @@ def cmd_rbn_sql(args):
         sys.exit("give a query, or --file with one")
     con = duckdb.connect()
     con.execute(f"CREATE VIEW rbn AS SELECT * FROM read_parquet('{files}')")
+    if Path(args.openings).is_file():
+        con.execute(f"CREATE VIEW openings AS SELECT * FROM read_parquet('{Path(args.openings).as_posix()}')")
     started = time.perf_counter()
     result = con.sql(query)
     if result is not None:
@@ -292,6 +294,33 @@ def cmd_batch(args):
     failed = sum(r["failed"] for r in rows)
     print(f"\n{len(squares)} squares in {elapsed:.0f} s: {elapsed / max(1, len(squares)):.1f} s per square; "
           f"{sum(r['points'] for r in rows)} points used, {failed} failed, {sum(r['skipped'] for r in rows)} skipped")
+
+
+def cmd_rbn_openings(args):
+    try:
+        import duckdb
+    except ImportError:
+        sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    sources = sorted(Path(args.parquet).glob("year=*/*.parquet"))
+    if not sources:
+        sys.exit(f"no Parquet files under {args.parquet}: run rbn-parquet first")
+    work = Path(args.work)
+    started = time.perf_counter()
+    for source in sources:
+        target = work / source.name
+        if target.is_file() and not args.fresh:
+            continue
+        rows = rbn.month_openings(source, target, args.min_skimmers)
+        print(f"{source.stem}  {rows:>9,d} rows", flush=True)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * FROM read_parquet('{(work / '*.parquet').as_posix()}') "
+                f"ORDER BY band, dx_pfx, de_pfx, year, month, utc_hour) "
+                f"TO '{out.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+    rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
+    print(f"\n{out}: {rows:,d} rows, {spots:,d} confirmed spots, {out.stat().st_size / 1e6:.1f} MB; "
+          f"{time.perf_counter() - started:.0f} s")
 
 
 def _pairs(args):
@@ -438,10 +467,12 @@ def main(argv=None):
     rp.add_argument("--redo", nargs=2, metavar=("FIRST", "LAST"), help="convert again the months from FIRST to LAST (YYYY-MM)")
     rp.set_defaults(func=cmd_rbn_parquet)
 
-    rq = sub.add_parser("rbn-sql", help="run an SQL query on the RBN Parquet files; the table is called rbn")
+    rq = sub.add_parser("rbn-sql", help="run an SQL query on the RBN data: table rbn (every spot) and table openings (the summary)")
     rq.add_argument("sql", nargs="?", help="columns: de, de_pfx, de_cont, freq, band, dx, dx_pfx, dx_cont, mode, db, ts, speed, tx_mode")
     rq.add_argument("--file", help="read the query from this file instead")
     rq.add_argument("--parquet", default="out/rbn-parquet")
+    rq.add_argument("--openings", default="out/rbn-openings.parquet",
+                    help="the summary written by rbn-openings; if it exists it is available as the table openings")
     rq.add_argument("--rows", type=int, default=200, help="most rows to print")
     rq.set_defaults(func=cmd_rbn_sql)
 
@@ -458,6 +489,15 @@ def main(argv=None):
     b.add_argument("--itshfbc", default="~/itshfbc")
     b.add_argument("--voacapl", default="voacapl")
     b.set_defaults(func=cmd_batch)
+
+    ro = sub.add_parser("rbn-openings", help="summarise the confirmed RBN spots into a table of observed openings")
+    ro.add_argument("--parquet", default="out/rbn-parquet")
+    ro.add_argument("--work", default="out/rbn-openings", help="one result per month, kept so the run can resume")
+    ro.add_argument("--out", default="out/rbn-openings.parquet")
+    ro.add_argument("--min-skimmers", type=int, default=2,
+                    help="different skimmers that must hear a callsign on a band in a day for it to count")
+    ro.add_argument("--fresh", action="store_true", help="redo the months already summarised")
+    ro.set_defaults(func=cmd_rbn_openings)
 
     args = parser.parse_args(argv)
     args.func(args)
