@@ -5,6 +5,16 @@ Started 2026-12-08 and kept up to date as the work goes on. It takes over from s
 comments and commit messages are in English. Development is done on Windows (PowerShell, Python, `gh`); VOACAP runs
 in GitHub Actions.
 
+## Where things stand (2026-12-09, evening)
+
+- The generator works end to end in GitHub Actions and the first full run exists: 9,631 squares, 67,417 files,
+  version 0, not published.
+- The whole RBN archive is on my PC as Parquet, with the confirmation rule applied and summarised in the table of
+  observed openings (`out/rbn-openings.parquet`, table `openings` in `prngen rbn-sql`).
+- First use of that table: the 160 m windows from Argentina and Uruguay by UTC hour ([RBN.md](RBN.md)).
+- Everything is committed and pushed; nothing is half done.
+- Next: the low-band rule (step 3 below), starting with its first query.
+
 ## Decisions taken
 
 - VOACAP runs in GitHub Actions (`.github/workflows/generate.yml`), not on my PC. WSL is an alternative only.
@@ -146,9 +156,18 @@ origin inside it or next to it (the South America problem again), and the cap of
 2. Reverse Beacon Network: downloaded, converted and queryable, with a confirmation rule against wrongly decoded
    callsigns ([RBN.md](RBN.md)). The table of observed openings exists (`rbn-openings`). Still to do: the
    per-skimmer quality check, the skimmer locations, and bringing the contest logs into the same table.
-3. Define the hybrid rule: where the model's criterion is validated, use it; where real openings exist and the
-   model has none, take the modes VOACAP finds at the observed hours, weighted by the observations. Decide what
-   160 m gets (the 80 m statistics as a stand-in, or "not available").
+3. The low-band rule. **This is the next thing to do.** Where the model's criterion is validated (40 m to 10 m),
+   use it. Where confirmed openings exist and the model has none, the observed data decides when the band is open:
+   - 160 m: no model, so the hours come entirely from `openings`, discarding hours with daylight at both ends
+     (that removes the false confirmations at 16 to 20 UTC towards Europe).
+   - 80 m on long paths: the model never opens them (Japan is the clear case) and RBN shows openings in all twelve
+     months. Observed wins.
+   - Open: the angles. RBN says when a band opens, not at what angle the signal arrives. Candidates: the modes
+     VOACAP finds at the observed hours even with REL = 0, weighted by the observations; the 80 m statistics as a
+     stand-in for 160 m; or "not available". To be chosen with numbers, not by argument.
+   - First step: a query that compares, for 80 m from Argentina and Uruguay and for each destination, the hours
+     where `openings` shows the band open against the hours where VOACAP opens it. That gives the size of the gap
+     before any code is written. The VOACAP side is in the records of the earlier runs (`prngen parse`).
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
 5. Decide the destinations: by CQ zone, as argued above, which also replaces the regions that do not work today
