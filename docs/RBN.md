@@ -49,6 +49,37 @@ December 2026. Contest months (May, November) are twice their neighbours.
   moves about two hours between summer and winter. The contests could only show four weekends.
 - VOACAP never opens that path and N6BV's file has no data for it ([LOGS.md](LOGS.md)).
 
+## The confirmation rule (2026-12-09)
+
+A callsign counts as real on a band on a given UTC day when at least two different skimmers, anywhere in the
+network, spotted it that day on that band. A wrongly decoded callsign rarely repeats on a second receiver, and a
+station heard by three skimmers in Europe and one in Japan was really on the air, so the Japanese spot stands.
+Queries in `queries/`.
+
+Argentina and Uruguay heard in Japan:
+
+| Band | Spots | Confirmed | Distinct days | Months |
+|---|---|---|---|---|
+| 80 m | 391 | 308 (79 %) | 105 | 12 of 12 |
+| 160 m | 13 | 5 | 3 | 3 |
+
+- 80 m towards Japan stands on confirmed spots alone, in every month of the year.
+- 160 m: the five confirmed spots fall between 07:43 and 09:21 UTC on three days (one of them a CQ WW CW weekend),
+  the hours the logs show. The eight unconfirmed ones are mostly at odd hours, and several carry callsigns that look
+  wrongly decoded. The rule separates them without anyone having to judge by eye.
+- Checked by hand, callsign by callsign: of the eight unconfirmed spots, six carry callsigns that do not exist and
+  two belong to real stations; the five confirmed spots are all from stations known to be active on 160 m. So the
+  rule let nothing false through and dropped two spots that may have been real.
+- The rule is conservative: in the early years there were few skimmers, so a real spot can go unconfirmed.
+- Same skimmer, same station, twelve minutes apart: 2 dB and then 42 dB. The SNR of a single spot cannot be trusted.
+
+160 m from the River Plate, seen through one well-equipped Uruguayan station (about 6,500 spots on 160 m): heard in
+the United States on 131 different days, in Canada on 50, in each of several European countries on 50 to 65, in
+New Zealand, Australia and Hawaii on 2 to 6, and in Japan on one. So 160 m opens routinely towards North America
+and Europe and rarely towards Japan, which agrees with the contest logs. VOACAP has no 160 m, but this is enough to
+build when the band opens from observation, at least towards those two regions. It is one station with a very good
+antenna and it only counts when calling CQ: a ceiling for the area, not an average.
+
 ## What has to be handled before using it
 
 - About 70 of the 391 spots on 80 m fall between 12 and 22 UTC. They are not all errors: from 19 to 22 UTC the

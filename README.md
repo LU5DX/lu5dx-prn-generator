@@ -60,7 +60,7 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 | `logs` | Cuenta QSO entre zonas CQ en los logs públicos del CQ WW o del CQ WPX; reintenta y retoma |
 | `rbn-fetch` | Baja los archivos diarios de la Reverse Beacon Network a disco; retoma donde quedó |
 | `rbn-parquet` | Convierte esos archivos a un Parquet por mes (necesita `pip install duckdb`) |
-| `rbn-sql` | Corre una consulta SQL sobre todos los spots; la tabla se llama `rbn` |
+| `rbn-sql` | Corre una consulta SQL sobre todos los spots; la tabla se llama `rbn`. Con `--file` lee la consulta de un archivo (`queries/`) |
 
 ### Uso
 
@@ -127,7 +127,7 @@ explains why the project exists and how it was first planned.
 | `logs` | Counts QSOs between CQ zones in the CQ WW or CQ WPX public logs; retries and resumes |
 | `rbn-fetch` | Downloads the Reverse Beacon Network daily files to disk; resumes where it stopped |
 | `rbn-parquet` | Converts those files to one Parquet file per month (needs `pip install duckdb`) |
-| `rbn-sql` | Runs an SQL query over every spot; the table is called `rbn` |
+| `rbn-sql` | Runs an SQL query over every spot; the table is called `rbn`. With `--file` it reads the query from a file (`queries/`) |
 
 ### Usage
 

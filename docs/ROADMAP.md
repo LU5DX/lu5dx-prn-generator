@@ -143,8 +143,9 @@ origin inside it or next to it (the South America problem again), and the cap of
 
 1. Make the crossing of logs and VOACAP a command (`cross`), with the official smoothed sunspot series (old scale,
    the one VOACAP expects) instead of the rough values used so far. Reproduce the table in [LOGS.md](LOGS.md).
-2. Reverse Beacon Network: downloaded, converted and queryable ([RBN.md](RBN.md)). Still to do: the rule against
-   wrongly decoded callsigns, the per-skimmer quality check, the skimmer locations, and the aggregate (source,
+2. Reverse Beacon Network: downloaded, converted and queryable, with a confirmation rule against wrongly decoded
+   callsigns ([RBN.md](RBN.md)). Still to do: the per-skimmer quality check, the skimmer locations, and the
+   aggregate (source,
    date, UTC hour, band, both ends, observations, SNR) that `cross` will read.
 3. Define the hybrid rule: where the model's criterion is validated, use it; where real openings exist and the
    model has none, take the modes VOACAP finds at the observed hours, weighted by the observations. Decide what
