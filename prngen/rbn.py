@@ -171,91 +171,156 @@ def month_to_parquet(folder: Path, out: Path, year: int, month: int, work: Path)
 #
 # The first test is needed because wrong copies repeat: the same truncated callsign comes from dozens of skimmers
 # for years, passes the second test, and lands in another country.
+#
+# How it is computed. Time is cut in half windows (t5) and frequency, in tenths of a kHz, in steps of khz (f3);
+# a group is two by two of those cells. Most groups hold one callsign and need no comparison, so the groups with
+# two or more are found first, on the distinct (callsign, cell) pairs, and skimmers are counted only there.
 
-_SPOTS_SQL = """
-CREATE TEMP TABLE spots AS
-SELECT row_number() OVER () AS rid, band, dx, dx_pfx, dx_cont, de, de_pfx, de_cont, ts,
-       CAST(ts AS DATE) AS day, CAST(epoch(ts) AS BIGINT) AS t, freq
-FROM read_parquet('{source}')
-WHERE dx IS NOT NULL AND de IS NOT NULL AND band IS NOT NULL AND freq IS NOT NULL
-"""
-
-_GROUPED_SQL = """
-CREATE TEMP TABLE grouped AS
-SELECT rid, band, dx, de, g,
-       (t + (g % 2) * {half_window}) // {window} AS tb,
-       CAST(floor((freq + (g // 2) * {khz}) / {step}) AS BIGINT) AS fb
-FROM spots CROSS JOIN (SELECT unnest([0, 1, 2, 3]) AS g)
-"""
-
-_CELLS_SQL = """
-CREATE TEMP TABLE cells AS
-SELECT band, g, tb, fb, dx, count(DISTINCT de) AS n
-FROM grouped
-GROUP BY ALL
-"""
-
-_WRONG_SQL = """
-CREATE TEMP TABLE wrong AS
-SELECT DISTINCT x.band, x.g, x.tb, x.fb, x.dx
-FROM cells x JOIN cells y USING (band, g, tb, fb)
-WHERE y.n >= 2 AND y.n > x.n AND x.dx <> y.dx
-  AND (ends_with(y.dx, x.dx)
-       OR (abs(length(x.dx) - length(y.dx)) <= 1 AND levenshtein(x.dx, y.dx) = 1))
-"""
-
-_KEPT_SQL = """
-CREATE TEMP TABLE kept AS
-SELECT * FROM spots
-WHERE rid NOT IN (SELECT gr.rid FROM grouped gr JOIN wrong w USING (band, g, tb, fb, dx))
-"""
+_STEPS = (
+    ("spots", """
+        SELECT band, dx, dx_pfx, dx_cont, de, de_pfx, de_cont, ts, CAST(ts AS DATE) AS day,
+               CAST(epoch(ts) AS BIGINT) // {half_window} AS t5,
+               CAST(round(freq * 10) AS BIGINT) // {step} AS f3
+        FROM read_parquet('{source}')
+        WHERE dx IS NOT NULL AND de IS NOT NULL AND band IS NOT NULL AND freq IS NOT NULL"""),
+    ("four", "SELECT unnest([0, 1, 2, 3]) AS g"),
+    ("micro", "SELECT DISTINCT band, dx, t5, f3 FROM spots"),
+    ("placed", """
+        SELECT band, dx, t5, f3, g, (t5 + g % 2) // 2 AS tb, (f3 + g // 2) // 2 AS fb
+        FROM micro CROSS JOIN four"""),
+    ("contested", """
+        SELECT band, g, tb, fb FROM placed GROUP BY ALL HAVING min(dx) <> max(dx)"""),
+    ("busy", """
+        SELECT DISTINCT p.band, p.t5, p.f3 FROM placed p JOIN contested c USING (band, g, tb, fb)"""),
+    ("heard", """
+        SELECT DISTINCT s.band, s.dx, s.de, s.t5, s.f3 FROM spots s SEMI JOIN busy b USING (band, t5, f3)"""),
+    ("cells", """
+        SELECT h.band, h.g, h.tb, h.fb, h.dx, count(DISTINCT h.de) AS n
+        FROM (SELECT band, dx, de, g, (t5 + g % 2) // 2 AS tb, (f3 + g // 2) // 2 AS fb
+              FROM heard CROSS JOIN four) h
+        SEMI JOIN contested c USING (band, g, tb, fb)
+        GROUP BY ALL"""),
+    ("wrong", """
+        SELECT DISTINCT x.band, x.g, x.tb, x.fb, x.dx
+        FROM cells x JOIN cells y USING (band, g, tb, fb)
+        WHERE y.n >= 2 AND y.n > x.n AND x.dx <> y.dx
+          AND (ends_with(y.dx, x.dx)
+               OR (abs(length(x.dx) - length(y.dx)) <= 1 AND levenshtein(x.dx, y.dx) = 1))"""),
+    ("wrong_micro", """
+        SELECT DISTINCT p.band, p.dx, p.t5, p.f3 FROM placed p JOIN wrong w USING (band, g, tb, fb, dx)"""),
+    ("kept", "SELECT s.* FROM spots s ANTI JOIN wrong_micro w USING (band, dx, t5, f3)"),
+    ("real_calls", "SELECT dx, band, day FROM kept GROUP BY ALL HAVING {confirmed}"),
+    ("counted", """
+        SELECT k.band, k.dx, k.dx_pfx, k.dx_cont, k.de, k.de_pfx, k.de_cont, coalesce(g.grid, '') AS de_grid,
+               k.ts, k.day
+        FROM kept k SEMI JOIN real_calls c USING (dx, band, day) LEFT JOIN grids g USING (de)"""),
+)
 
 _OPENINGS_SQL = """
 COPY (
-    WITH real_calls AS (
-        SELECT dx, band, day
-        FROM kept
-        GROUP BY ALL
-        HAVING count(DISTINCT de) >= {min_skimmers}
-    )
-    SELECT r.band, r.dx_pfx, r.dx_cont, r.de_pfx, r.de_cont,
-           year(r.ts) AS year, month(r.ts) AS month, hour(r.ts) AS utc_hour,
-           count(*) AS spots,
-           count(DISTINCT r.day) AS days,
-           count(DISTINCT r.dx) AS stations,
-           count(DISTINCT r.de) AS skimmers
-    FROM kept r
-    JOIN real_calls c USING (dx, band, day)
-    GROUP BY ALL
+    SELECT band, dx_pfx, dx_cont, de_pfx, de_cont,
+           year(ts) AS year, month(ts) AS month, hour(ts) AS utc_hour,
+           count(*) AS spots, count(DISTINCT day) AS days,
+           count(DISTINCT dx) AS stations, count(DISTINCT de) AS skimmers
+    FROM counted GROUP BY ALL
 ) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
 """
 
+_BY_GRID_SQL = """
+COPY (
+    SELECT band, dx_pfx, dx_cont, de_pfx, de_cont, de_grid,
+           year(ts) AS year, month(ts) AS month, hour(ts) AS utc_hour,
+           count(*) AS spots, count(DISTINCT day) AS days,
+           count(DISTINCT dx) AS stations, count(DISTINCT de) AS skimmers
+    FROM counted GROUP BY ALL
+) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
+"""
+
+_DAILY_SQL = """
+COPY (
+    SELECT band, dx_pfx, de_pfx, de_grid, day,
+           count(*) AS spots, count(DISTINCT hour(ts)) AS hours, count(DISTINCT dx) AS stations
+    FROM counted GROUP BY ALL
+) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
+"""
+
+OUTPUTS = (("openings", _OPENINGS_SQL), ("by-grid", _BY_GRID_SQL), ("daily", _DAILY_SQL))
+
+
+def companion(target: Path, kind: str) -> Path:
+    """Where the result of one month goes for each kind: openings beside the others, in a folder of its own."""
+    target = Path(target)
+    return target if kind == "openings" else target.parent / kind / target.name
+
+
+def month_done(target: Path) -> bool:
+    return all(companion(target, kind).is_file() for kind, _ in OUTPUTS)
+
 
 def month_openings(source: Path, target: Path, min_skimmers: int = 2, window: int = 600, khz: float = 0.3,
-                   temp: Path | None = None) -> dict:
+                   temp: Path | None = None, grids: Path | None = None, threads: int | None = None,
+                   memory: float | None = None) -> dict:
     """Summarise one monthly Parquet file into observed openings.
 
     Wrong copies are dropped first (groups of window seconds and khz kHz), then only callsigns confirmed that day
     on that band by at least min_skimmers different skimmers count. Both tests work within a day, so each month
-    can be done on its own: the whole archive at once does not fit. No callsign is kept in the result.
-    Returns the counts: spots read, wrong copies dropped, spots counted, rows written.
+    can be done on its own: the whole archive at once does not fit. No callsign is kept in the results.
+
+    Three files are written: target (by country of both ends, year, month and UTC hour), and beside it by-grid/
+    (the same with the 4-character locator of the skimmer) and daily/ (by UTC day, for the daily indices).
+    grids is the table written by rbn-locate (de, grid); without it the locator is left empty.
+    Returns the counts (spots read, wrong copies dropped, spots counted, rows written) and the seconds it took.
     """
     import duckdb
 
+    started = time.perf_counter()
     target = Path(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_suffix(".part")
     con = duckdb.connect()
     if temp is not None:
         Path(temp).mkdir(parents=True, exist_ok=True)
         con.execute(f"SET temp_directory = '{Path(temp).as_posix()}'")
-    values = {"source": Path(source).as_posix(), "target": part.as_posix(), "min_skimmers": int(min_skimmers),
-              "window": int(window), "half_window": int(window) // 2, "khz": float(khz), "step": 2 * float(khz)}
-    for sql in (_SPOTS_SQL, _GROUPED_SQL, _CELLS_SQL, _WRONG_SQL, _KEPT_SQL, _OPENINGS_SQL):
-        con.execute(sql.format(**values))
+    if threads:
+        con.execute(f"SET threads = {int(threads)}")
+    if memory:
+        con.execute(f"SET memory_limit = '{float(memory):.1f}GB'")
+    if grids is not None and Path(grids).is_file():
+        con.execute(f"CREATE TEMP TABLE grids AS SELECT de, upper(substr(grid, 1, 4)) AS grid "
+                    f"FROM read_csv('{Path(grids).as_posix()}', header = true, all_varchar = true) "
+                    f"WHERE length(grid) >= 4")
+    else:
+        con.execute("CREATE TEMP TABLE grids (de VARCHAR, grid VARCHAR)")
+    step = max(1, round(float(khz) * 10))
+    values = {"source": Path(source).as_posix(), "half_window": max(1, int(window) // 2), "step": step,
+              "confirmed": "min(de) <> max(de)" if int(min_skimmers) == 2
+                           else f"count(DISTINCT de) >= {int(min_skimmers)}"}
+    for name, sql in _STEPS:
+        con.execute(f"CREATE TEMP TABLE {name} AS {sql.format(**values)}")
+        if name in ("placed", "cells", "kept"):  # no longer needed once the next table exists
+            for done in {"placed": (), "cells": ("heard", "busy"), "kept": ("placed", "micro", "wrong", "cells",
+                                                                           "contested", "wrong_micro")}[name]:
+                con.execute(f"DROP TABLE IF EXISTS {done}")
     read = con.execute("SELECT count(*) FROM spots").fetchone()[0]
     kept = con.execute("SELECT count(*) FROM kept").fetchone()[0]
-    rows, counted = con.execute(f"SELECT count(*), coalesce(sum(spots), 0) FROM read_parquet('{part.as_posix()}')").fetchone()
+    con.execute("DROP TABLE spots")
+    con.execute("DROP TABLE kept")
+    counted = con.execute("SELECT count(*) FROM counted").fetchone()[0]
+    rows = 0
+    for kind, sql in reversed(OUTPUTS):  # openings last: it is the one that marks the month as done
+        path = companion(target, kind)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        con.execute(sql.format(target=part.as_posix()))
+        if kind == "openings":
+            rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
+        part.replace(path)
     con.close()
-    part.replace(target)
-    return {"read": read, "wrong": read - kept, "counted": int(counted), "rows": rows}
+    return {"read": read, "wrong": read - kept, "counted": counted, "rows": rows,
+            "seconds": round(time.perf_counter() - started, 1)}
+
+
+def month_job(job: dict) -> tuple[str, dict]:
+    """One month, for a pool of processes: (name of the month, counts)."""
+    source = Path(job["source"])
+    return source.stem, month_openings(source, job["target"], job["min_skimmers"], job["window"], job["khz"],
+                                       Path(job["temp"]) / source.stem, job["grids"], job["threads"],
+                                       job.get("memory"))

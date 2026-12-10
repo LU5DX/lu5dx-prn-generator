@@ -311,6 +311,7 @@ class RbnParquetTest(unittest.TestCase):
             rbn.month_to_parquet(data, out, 2024, 2, out / "_work")
             target = Path(folder) / "openings" / "2024-02.parquet"
             done = rbn.month_openings(rbn.parquet_path(out, 2024, 2), target)
+            done.pop("seconds")
             self.assertEqual(done, {"read": 5, "wrong": 0, "counted": 3, "rows": 2})
             rows = duckdb.sql(f"SELECT band, dx_pfx, de_pfx, year, month, utc_hour, spots, days, stations, skimmers "
                               f"FROM read_parquet('{target.as_posix()}') ORDER BY de_pfx").fetchall()
@@ -339,7 +340,19 @@ class RbnParquetTest(unittest.TestCase):
             rbn.month_to_parquet(data, out, 2024, 2, out / "_work")
             target = Path(folder) / "openings" / "2024-02.parquet"
             done = rbn.month_openings(rbn.parquet_path(out, 2024, 2), target)
+            done.pop("seconds")
             self.assertEqual(done, {"read": 8, "wrong": 3, "counted": 5, "rows": 4})
+            self.assertTrue(rbn.month_done(target))
+            daily = duckdb.sql(f"SELECT dx_pfx, de_pfx, de_grid, day, spots, hours FROM "
+                               f"read_parquet('{rbn.companion(target, 'daily').as_posix()}') ORDER BY spots").fetchall()
+            self.assertEqual([(r[0], r[2], r[4]) for r in daily if r[0] == "LU"], [("LU", "", 2)])
+            grids = Path(folder) / "grids.csv"
+            grids.write_text("de,base,grid,lat,lon,source\nAA0ZZZ,AA0ZZZ,FN20KK,40.4,-75.1,rbn\n")
+            rbn.month_openings(rbn.parquet_path(out, 2024, 2), target, grids=grids)
+            by_grid = duckdb.sql(f"SELECT de_grid, sum(spots) FROM "
+                                 f"read_parquet('{rbn.companion(target, 'by-grid').as_posix()}') "
+                                 f"WHERE dx_pfx = 'LU' GROUP BY ALL ORDER BY 1").fetchall()
+            self.assertEqual(by_grid, [("", 1), ("FN20", 1)])
             rows = duckdb.sql(f"SELECT dx_pfx, de_cont, utc_hour, sum(spots) FROM read_parquet('{target.as_posix()}') "
                               f"GROUP BY ALL ORDER BY dx_pfx").fetchall()
             self.assertEqual(rows, [("ES", "EU", 20, 3), ("LU", "NA", 3, 2)])
@@ -374,6 +387,13 @@ class NodesTest(unittest.TestCase):
             self.assertEqual({de: (row["grid"], row["source"]) for de, row in by_hand.items()},
                              {"JA0ZZZ": ("PM64", "manual"), "JA0ZZZ-1": ("PM64", "manual")})
             self.assertEqual(nodes.read_manual(Path(folder) / "missing.csv"), {})
+
+    def test_call_area_places_large_countries(self):
+        from prngen import nodes
+        rows = nodes.from_call_area([("BG8ZZZ", "BY"), ("BH4ZZZ-1", "BY"), ("JA4ZZZ", "JA"), ("7L4ZZZ", "JA"),
+                                     ("DL0ZZZ", "DL"), ("VE3/BG8ZZZ", "BY")])
+        self.assertEqual({de: row["grid"] for de, row in rows.items()},
+                         {"BG8ZZZ": "OL29", "BH4ZZZ-1": "PM02", "JA4ZZZ": "PM64", "7L4ZZZ": "PM95"})
 
 
 class BatchTest(unittest.TestCase):

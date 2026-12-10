@@ -12,7 +12,7 @@ the RBN community. Pending: write to them when there is something to show.
 | Download | `prngen rbn-fetch 2009-02-21 2026-12-07` | 6,500 daily files, 24.6 GB, in `out/rbn/<year>/` | 6 h 34 min |
 | Convert | `prngen rbn-parquet` (needs `pip install duckdb`) | 215 monthly Parquet files, 19.3 GB, in `out/rbn-parquet/year=<year>/` | 2 h 11 min |
 | Query | `prngen rbn-sql "SELECT ... FROM rbn"` | 2,380,810,850 spots | 12 to 14 s for a full scan |
-| Summarise | `prngen rbn-openings` | `out/rbn-openings.parquet`: 43,321,463 rows, 2,317,315,326 counted spots, 115.5 MB | more than 11 h, in two sittings (see "Wrong copies") |
+| Summarise | `prngen rbn-openings` | Three tables, 2,317,315,795 counted spots: `out/rbn-openings.parquet` (43,321,464 rows, 115 MB), `out/rbn-openings-grid.parquet` (94,234,903 rows, 220 MB), `out/rbn-daily.parquet` (107,654,708 rows, 318 MB) | 76 min |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so
 the local copy is for speed and to avoid asking the RBN server for the same files again.
@@ -165,10 +165,12 @@ the archive itself carries no such tag.
 - What is left in the afternoon is a long tail of one-off wrong copies, two to four spots each, with no original
   within reach of the test.
 - The earlier table is kept as `out/rbn-openings-v1.parquet` for comparison.
-- Cost: more than eleven hours for the whole archive, against 29 minutes for the two-skimmer rule alone; the months
-  with 20 million spots take over ten minutes each. To do before the next full run: summarise before spreading
-  the spots over the four groups, replace "two or more different skimmers" by "smallest and largest skimmer name
-  differ", work with numbers instead of text, and run several months at once.
+- Cost: the first version took more than eleven hours for the whole archive, against 29 minutes for the
+  two-skimmer rule alone. Rewritten the same day it takes 76 minutes (a month of 21 million spots went from eleven
+  minutes to 23 seconds): most groups hold a single callsign and need no comparison, so the groups with two or
+  more are found first and skimmers are counted only there; "two or more different skimmers" is "smallest and
+  largest skimmer name differ"; and three months are worked on at once. Frequencies are now taken in whole tenths
+  of a kHz, which moves 469 spots in 2,317 million.
 
 Queries used on the way: `queries/80m-false-calls.sql` (truncated copies and daylight, per callsign and day) and
 `queries/80m-neighbours.sql` (which callsign keeps turning up next to a suspect one).
@@ -505,8 +507,42 @@ sources:
   regions apart, not for fine work. Callsigns on the air from another country (prefix and stroke) are left out.
 - The United States can now be split: 99 % of its spots are placed, 73 % east of 90 W, 7 % in the middle, 18 %
   west of 105 W.
+- Where neither source has a skimmer of China or Japan, the digit of the callsign gives the region (a central
+  city of each call area): 279 more, most of them in the tail. With that, 98 % of the spots have a locator.
 - Still without a place: the stations heard. For a large country as origin that is worked around by taking the
   path the other way, with the skimmer at that end.
+
+## The three tables (2026-12-10)
+
+`prngen rbn-openings` writes, after the wrong-copy test and the two-skimmer rule:
+
+| Table in `rbn-sql` | One row per | For |
+|---|---|---|
+| `openings` | band, country of the station, country of the skimmer, year, month, UTC hour | everything above; unchanged |
+| `openings_grid` | the same, plus the 4-character locator of the skimmer | paths between places, not countries; any set of destinations can be built from it without going through the archive again |
+| `daily` | band, country of the station, country and locator of the skimmer, UTC day | crossing with the daily Ap, sunspot number and 10.7 cm flux |
+
+98 % of the spots carry a locator (386 different squares); the rest have it empty. The station heard is still
+placed by its country only.
+
+First use, the United States split by the longitude of the skimmer. 80 m from Argentina and Uruguay, day-hours by
+UTC hour:
+
+| UTC | East of 90 W | 90 to 105 W | West of 105 W |
+|---|---|---|---|
+| 23 | 566 | 31 | 11 |
+| 01 | 1,275 | 124 | 276 |
+| 02 | 1,602 | 169 | 590 |
+| 03 | 1,508 | 161 | 602 |
+| 06 | 519 | 71 | 263 |
+| 09 | 2,307 | 285 | 1,236 |
+| 10 | 847 | 283 | 1,482 |
+| 11 | 32 | 30 | 487 |
+
+- The east opens an hour or two earlier in the evening and is gone by 11 UTC; the west peaks at 10 and is the
+  whole of what is heard at 11. The "open until 11 to 12" of the table by month was the west coast.
+- From Japan, 78 % of what the United States hears on 80 m is heard west of 105 W. That is why the comparison of
+  the model run from Washington against "the United States" was not usable towards Japan, Asia and Oceania.
 
 ## What has to be handled before using it
 

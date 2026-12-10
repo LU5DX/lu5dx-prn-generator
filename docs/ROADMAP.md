@@ -10,7 +10,8 @@ in GitHub Actions.
 - The generator works end to end in GitHub Actions and the first full run exists: 9,631 squares, 67,417 files,
   version 0, not published.
 - The whole RBN archive is on my PC as Parquet and summarised in the table of observed openings
-  (`out/rbn-openings.parquet`, table `openings` in `prngen rbn-sql`).
+  (`out/rbn-openings.parquet`, table `openings` in `prngen rbn-sql`), also by locator of the skimmer
+  (`openings_grid`) and by day (`daily`). 98 % of the spots have the skimmer placed.
 - That table was rebuilt on 2026-12-10 with a test for wrongly copied callsigns in front of the two-skimmer rule:
   the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
 - The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
@@ -160,8 +161,7 @@ origin inside it or next to it (the South America problem again), and the cap of
    callsigns ([RBN.md](RBN.md)). The table of observed openings exists (`rbn-openings`); since 2026-12-10 it
    first drops wrong copies (same frequency and time, one character apart or a truncated callsign). Still to do:
    the per-skimmer quality check, the skimmer locations (needed to tell the coasts of North America apart and to
-   work out the sun along a path), bringing the contest logs into the same table, and making `rbn-openings` faster
-   (more than eleven hours for the archive).
+   work out the sun along a path; done 2026-12-10, see RBN.md) and bringing the contest logs into the same table.
 3. The low-band rule. **This is the next thing to do.** Where the model's criterion is validated (40 m to 10 m),
    use it. Where confirmed openings exist and the model has none, the observed data decides when the band is open.
    What the first measurements say ([RBN.md](RBN.md), 2026-12-10):
@@ -193,9 +193,9 @@ origin inside it or next to it (the South America problem again), and the cap of
    - Next steps: define that switch in numbers (how much data is enough, how much agreement is enough) for pairs of
      regions worldwide; for the pairs left to observation, a table by month and sunspot level of the observed
      hours, with the daily 10.7 cm flux instead of groups of years and both directions of a path where one has
-     more data. The skimmer locations exist since 2026-12-10 (`prngen rbn-locate`, 97 % of the spots placed): the
-     next thing is to carry them into the table of openings, so that a path is between two places and not
-     between two countries.
+     more data. The skimmers have a locator since 2026-12-10 (`prngen rbn-locate`, 98 % of the spots) and the
+     tables by locator and by day exist (`openings_grid`, `daily`): the comparisons that could not be made by
+     country (the United States by coast) come next.
    - Geomagnetic activity (2026-12-10, [RBN.md](RBN.md)): it cuts the paths from high latitudes by half or more
      in storms and leaves those from central Europe, Iberia and here untouched. It decides the days, not the
      hours, so it does not enter the rule from here; for origins at high latitude it has to be kept in mind when
@@ -270,4 +270,3 @@ in `logs.py` is a stop-gap; a full country file is needed), and how far "worldwi
 - The default of `generate` is still one point and 24 dB/Hz; the runs that match best use `--spread --snr 10`.
 - `docs/SETUP-WSL.md` has never been run.
 - VOACAP's raw output (30 MB per point with Method 25) is kept in the artifact only for the last point.
-- `rbn-openings` takes more than eleven hours for the archive since the wrong-copy test was added.

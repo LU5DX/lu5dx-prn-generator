@@ -109,6 +109,31 @@ def from_rbn(skimmers: list[str], nodes: dict[str, str], source: str = "rbn") ->
     return rows
 
 
+# Where no source has a skimmer, the call area gives the region in two large countries (4-character locators of a
+# central city of each area). Good to a few hundred kilometres, against thousands for the centre of the country.
+CALL_AREAS = {
+    "BY": {"1": "OM89", "2": "PN24", "3": "OM78", "4": "PM02", "5": "OL98", "6": "OM72", "7": "OL64", "8": "OL29",
+           "9": "OM26", "0": "NN20"},
+    "JA": {"1": "PM95", "2": "PM85", "3": "PM74", "4": "PM64", "5": "PM63", "6": "PM53", "7": "QM09", "8": "QN13",
+           "9": "PM86", "0": "PM96"},
+}
+
+
+def from_call_area(skimmers: list[tuple[str, str]]) -> dict[str, dict]:
+    """Rows for (callsign, country prefix) pairs of countries in CALL_AREAS, by the digit of the callsign."""
+    rows = {}
+    for de, pfx in skimmers:
+        base = base_call(de)
+        digit = "1" if pfx == "JA" and base[:2] in ("7K", "7L", "7M", "7N") else \
+            next((ch for ch in base[1:] if ch.isdigit()), "")
+        grid = CALL_AREAS.get(pfx, {}).get(digit) if "/" not in base else None
+        if grid:
+            lat, lon = grid_center(grid)
+            rows[de] = {"de": de, "base": base, "grid": grid, "lat": f"{lat:.3f}", "lon": f"{lon:.3f}",
+                        "source": "area"}
+    return rows
+
+
 def hamqth_login(callsign: str, password: str, timeout: float = 30.0) -> str:
     """A token valid for an hour. The password travels in the body of the request only."""
     body = json.dumps({"callsign": callsign, "password": password}).encode()

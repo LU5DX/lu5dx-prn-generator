@@ -257,8 +257,10 @@ def cmd_rbn_sql(args):
         sys.exit("give a query, or --file with one")
     con = duckdb.connect()
     con.execute(f"CREATE VIEW rbn AS SELECT * FROM read_parquet('{files}')")
-    if Path(args.openings).is_file():
-        con.execute(f"CREATE VIEW openings AS SELECT * FROM read_parquet('{Path(args.openings).as_posix()}')")
+    for view, path in (("openings", Path(args.openings)), ("openings_grid", Path(args.openings_grid)),
+                       ("daily", Path(args.daily))):
+        if path.is_file():
+            con.execute(f"CREATE VIEW {view} AS SELECT * FROM read_parquet('{path.as_posix()}')")
     started = time.perf_counter()
     result = con.sql(query)
     if result is not None:
@@ -302,27 +304,45 @@ def cmd_rbn_openings(args):
         import duckdb
     except ImportError:
         sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    from concurrent.futures import ProcessPoolExecutor, as_completed
     sources = sorted(Path(args.parquet).glob("year=*/*.parquet"))
     if not sources:
         sys.exit(f"no Parquet files under {args.parquet}: run rbn-parquet first")
+    if args.only:
+        sources = [s for s in sources if s.stem in args.only]
     work = Path(args.work)
+    if not Path(args.grids).is_file():
+        print(f"no {args.grids}: the locator of the skimmers is left empty (run rbn-locate first)")
+    jobs = max(1, args.jobs)
+    threads = max(1, (os.cpu_count() or 4) // jobs)
+    todo = [{"source": str(s), "target": str(work / s.name), "min_skimmers": args.min_skimmers,
+             "window": args.window * 60, "khz": args.khz, "temp": str(work / "_tmp"), "grids": args.grids,
+             "threads": threads, "memory": args.memory}
+            for s in sources if args.fresh or not rbn.month_done(work / s.name)]
+    todo.sort(key=lambda job: -Path(job["source"]).stat().st_size)  # the largest months first
     started = time.perf_counter()
-    for source in sources:
-        target = work / source.name
-        if target.is_file() and not args.fresh:
-            continue
-        done = rbn.month_openings(source, target, args.min_skimmers, args.window * 60, args.khz, work / "_tmp")
-        print(f"{source.stem}  {done['read']:>11,d} spots  {done['wrong']:>9,d} wrong copies  "
-              f"{done['counted']:>11,d} counted  {done['rows']:>9,d} rows", flush=True)
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    print(f"{len(todo)} months to do, {jobs} at a time, {threads} threads each", flush=True)
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        for n, future in enumerate(as_completed([pool.submit(rbn.month_job, job) for job in todo]), 1):
+            name, done = future.result()
+            print(f"{n:3d}/{len(todo)}  {name}  {done['read']:>11,d} spots  {done['wrong']:>9,d} wrong copies  "
+                  f"{done['counted']:>11,d} counted  {done['rows']:>9,d} rows  took {done['seconds']:5.0f} s, "
+                  f"{(time.perf_counter() - started) / 60:5.1f} min so far", flush=True)
+    if args.only:
+        return
     con = duckdb.connect()
-    con.execute(f"COPY (SELECT * FROM read_parquet('{(work / '*.parquet').as_posix()}') "
-                f"ORDER BY band, dx_pfx, de_pfx, year, month, utc_hour) "
-                f"TO '{out.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
-    rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
-    print(f"\n{out}: {rows:,d} rows, {spots:,d} confirmed spots, {out.stat().st_size / 1e6:.1f} MB; "
-          f"{time.perf_counter() - started:.0f} s")
+    con.execute(f"SET temp_directory = '{(work / '_tmp').as_posix()}'")
+    outputs = (("openings", Path(args.out), "band, dx_pfx, de_pfx, year, month, utc_hour"),
+               ("by-grid", Path(args.out_grid), "band, dx_pfx, de_pfx, de_grid, year, month, utc_hour"),
+               ("daily", Path(args.out_daily), "band, dx_pfx, de_pfx, de_grid, day"))
+    for kind, out, order in outputs:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        files = (rbn.companion(work / "x.parquet", kind).parent / "*.parquet").as_posix()
+        con.execute(f"COPY (SELECT * FROM read_parquet('{files}') ORDER BY {order}) "
+                    f"TO '{out.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+        rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
+        print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB", flush=True)
+    print(f"{time.perf_counter() - started:.0f} s")
 
 
 def nodes_manual():
@@ -334,7 +354,9 @@ def cmd_rbn_locate(args):
     import getpass
     from . import nodes
     with Path(args.skimmers).open(newline="", encoding="utf-8") as handle:
-        listed = [(row["de"], int(row["spots"])) for row in csv.DictReader(handle)]
+        table = list(csv.DictReader(handle))
+    listed = [(row["de"], int(row["spots"])) for row in table]
+    country = {row["de"]: row.get("pfx", "") for row in table}
     total = sum(spots for _, spots in listed)
     weight = dict(listed)
     if args.capture:
@@ -344,6 +366,12 @@ def cmd_rbn_locate(args):
     calls = [de for de, _ in listed]
     located.update(nodes.from_rbn(calls, nodes.read_manual(Path(args.manual)), "manual"))
     located.update(nodes.from_rbn(calls, nodes.read_rbn_nodes(Path(args.nodes))))  # the RBN list wins
+
+    def by_area():  # last resort, for skimmers no source has or the callbook does not know
+        missing = [(de, country[de]) for de in calls if located.get(de, {"source": "unknown"})["source"] == "unknown"]
+        located.update(nodes.from_call_area(missing))
+
+    by_area()
     nodes.save_located(args.out, located)
 
     def covered():
@@ -368,6 +396,7 @@ def cmd_rbn_locate(args):
         if time.perf_counter() - started > 3000:
             sys.exit("the HamQTH token lasts an hour: run the command again to go on")
         located.update(nodes.from_hamqth(pending[first:first + 50], token, args.pause))
+        by_area()
         nodes.save_located(args.out, located)
     print(f"\n{covered():.1%} of the spots located; {args.out}. Data provided by HamQTH.com")
 
@@ -522,6 +551,9 @@ def main(argv=None):
     rq.add_argument("--parquet", default="out/rbn-parquet")
     rq.add_argument("--openings", default="out/rbn-openings.parquet",
                     help="the summary written by rbn-openings; if it exists it is available as the table openings")
+    rq.add_argument("--openings-grid", default="out/rbn-openings-grid.parquet",
+                    help="the summary by locator of the skimmer, available as the table openings_grid")
+    rq.add_argument("--daily", default="out/rbn-daily.parquet", help="the summary by day, table daily")
     rq.add_argument("--rows", type=int, default=200, help="most rows to print")
     rq.set_defaults(func=cmd_rbn_sql)
 
@@ -555,7 +587,15 @@ def main(argv=None):
     ro = sub.add_parser("rbn-openings", help="summarise the confirmed RBN spots into a table of observed openings")
     ro.add_argument("--parquet", default="out/rbn-parquet")
     ro.add_argument("--work", default="out/rbn-openings", help="one result per month, kept so the run can resume")
-    ro.add_argument("--out", default="out/rbn-openings.parquet")
+    ro.add_argument("--out", default="out/rbn-openings.parquet", help="by country of both ends, month and UTC hour")
+    ro.add_argument("--out-grid", default="out/rbn-openings-grid.parquet",
+                    help="the same with the 4-character locator of the skimmer")
+    ro.add_argument("--out-daily", default="out/rbn-daily.parquet", help="by UTC day, for the daily indices")
+    ro.add_argument("--grids", default="out/skimmer-grids.csv", help="locators of the skimmers, from rbn-locate")
+    ro.add_argument("--jobs", type=int, default=3, help="months worked on at the same time")
+    ro.add_argument("--memory", type=float, default=12.0, help="memory each of them may use, GB; beyond it, disk")
+    ro.add_argument("--only", action="append", metavar="YYYY-MM",
+                    help="do just this month (repeatable) and do not rebuild the tables: to try a change or time it")
     ro.add_argument("--min-skimmers", type=int, default=2,
                     help="different skimmers that must hear a callsign on a band in a day for it to count")
     ro.add_argument("--window", type=int, default=10,
