@@ -5,15 +5,18 @@ Started 2026-12-08 and kept up to date as the work goes on. It takes over from s
 comments and commit messages are in English. Development is done on Windows (PowerShell, Python, `gh`); VOACAP runs
 in GitHub Actions.
 
-## Where things stand (2026-12-09, evening)
+## Where things stand (2026-12-10)
 
 - The generator works end to end in GitHub Actions and the first full run exists: 9,631 squares, 67,417 files,
   version 0, not published.
-- The whole RBN archive is on my PC as Parquet, with the confirmation rule applied and summarised in the table of
-  observed openings (`out/rbn-openings.parquet`, table `openings` in `prngen rbn-sql`).
-- First use of that table: the 160 m windows from Argentina and Uruguay by UTC hour ([RBN.md](RBN.md)).
-- Everything is committed and pushed; nothing is half done.
-- Next: the low-band rule (step 3 below), starting with its first query.
+- The whole RBN archive is on my PC as Parquet and summarised in the table of observed openings
+  (`out/rbn-openings.parquet`, table `openings` in `prngen rbn-sql`).
+- That table was rebuilt on 2026-12-10 with a test for wrongly copied callsigns in front of the two-skimmer rule:
+  the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
+- The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
+  structure by month and solar activity, and where the sun is when the band opens. No code for the rule yet.
+- Next: check the long-path model towards Japan (Method 30), then calibrate the threshold for 80 m from a
+  second origin.
 
 ## Decisions taken
 
@@ -154,20 +157,38 @@ origin inside it or next to it (the South America problem again), and the cap of
 1. Make the crossing of logs and VOACAP a command (`cross`), with the official smoothed sunspot series (old scale,
    the one VOACAP expects) instead of the rough values used so far. Reproduce the table in [LOGS.md](LOGS.md).
 2. Reverse Beacon Network: downloaded, converted and queryable, with a confirmation rule against wrongly decoded
-   callsigns ([RBN.md](RBN.md)). The table of observed openings exists (`rbn-openings`). Still to do: the
-   per-skimmer quality check, the skimmer locations, and bringing the contest logs into the same table.
+   callsigns ([RBN.md](RBN.md)). The table of observed openings exists (`rbn-openings`); since 2026-12-10 it
+   first drops wrong copies (same frequency and time, one character apart or a truncated callsign). Still to do:
+   the per-skimmer quality check, the skimmer locations (needed to tell the coasts of North America apart and to
+   work out the sun along a path), bringing the contest logs into the same table, and making `rbn-openings` faster
+   (more than eleven hours for the archive).
 3. The low-band rule. **This is the next thing to do.** Where the model's criterion is validated (40 m to 10 m),
-   use it. Where confirmed openings exist and the model has none, the observed data decides when the band is open:
-   - 160 m: no model, so the hours come entirely from `openings`, discarding hours with daylight at both ends
-     (that removes the false confirmations at 16 to 20 UTC towards Europe).
-   - 80 m on long paths: the model never opens them (Japan is the clear case) and RBN shows openings in all twelve
-     months. Observed wins.
-   - Open: the angles. RBN says when a band opens, not at what angle the signal arrives. Candidates: the modes
-     VOACAP finds at the observed hours even with REL = 0, weighted by the observations; the 80 m statistics as a
-     stand-in for 160 m; or "not available". To be chosen with numbers, not by argument.
-   - First step: a query that compares, for 80 m from Argentina and Uruguay and for each destination, the hours
-     where `openings` shows the band open against the hours where VOACAP opens it. That gives the size of the gap
-     before any code is written. The VOACAP side is in the records of the earlier runs (`prngen parse`).
+   use it. Where confirmed openings exist and the model has none, the observed data decides when the band is open.
+   What the first measurements say ([RBN.md](RBN.md), 2026-12-10):
+   - 80 m. Towards Africa and South America the model covers everything observed: nothing to do. Towards Europe,
+     North America and Oceania the model has the right hours but sits on the edge of the criterion: 10 to 15 dB
+     more of tolerance covers 91 to 99 % of what is observed. That is a calibration of the threshold for 80 m, and
+     the angles then come from the model. Towards Japan it is 35 dB short and the path exists only along the grey
+     line: observed decides the hours.
+   - No fixed UTC windows and no sun threshold. The windows move with the month, change shape with solar activity
+     (the evening part towards North America almost vanishes in active years), and what holds for long paths from
+     here does not hold elsewhere: short paths open in full daylight. The rule goes by month and sunspot level,
+     path by path.
+   - 160 m: no model, so the hours come entirely from `openings`. The false confirmations at 16 to 20 UTC towards
+     Europe were wrong copies and are mostly gone with the new test (96 day-hours down to 16).
+   - To correct before the counts mean "how often": the contest months (February, May, November) and the growth
+     of the network over the years.
+   - Open: the angles. RBN says when a band opens, not at what angle the signal arrives. Candidates for 80 m: the
+     modes VOACAP finds at the observed hours even with REL = 0, weighted by the observations. For 160 m that is
+     doubtful, because long-haul signals there travel in a duct without ground reflections (NM7M) and VOACAP
+     models hops; the alternatives are the 80 m statistics as a stand-in, or "not available". To be chosen with
+     numbers, not by argument.
+   - Next steps: a run with Method 30 from GF05 to Japan, to see what the long-path model says about the hours;
+     then the threshold for 80 m, chosen with the same comparison from another origin with enough data (central
+     Europe, the east coast of North America), so that it is not a number made for one place; then, for the
+     paths the model cannot reach, a table by month and sunspot level of the observed hours.
+   - To check later: how much the wrong copies weigh in the RBN data of 40 m to 10 m. The validation of the
+     model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
 5. Decide the destinations: by CQ zone, as argued above, which also replaces the regions that do not work today
@@ -235,3 +256,4 @@ in `logs.py` is a stop-gap; a full country file is needed), and how far "worldwi
 - The default of `generate` is still one point and 24 dB/Hz; the runs that match best use `--spread --snr 10`.
 - `docs/SETUP-WSL.md` has never been run.
 - VOACAP's raw output (30 MB per point with Method 25) is kept in the artifact only for the last point.
+- `rbn-openings` takes more than eleven hours for the archive since the wrong-copy test was added.

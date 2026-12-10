@@ -310,10 +310,39 @@ class RbnParquetTest(unittest.TestCase):
                 archive.writestr("20240229.csv", text)
             rbn.month_to_parquet(data, out, 2024, 2, out / "_work")
             target = Path(folder) / "openings" / "2024-02.parquet"
-            self.assertEqual(rbn.month_openings(rbn.parquet_path(out, 2024, 2), target), 2)
+            done = rbn.month_openings(rbn.parquet_path(out, 2024, 2), target)
+            self.assertEqual(done, {"read": 5, "wrong": 0, "counted": 3, "rows": 2})
             rows = duckdb.sql(f"SELECT band, dx_pfx, de_pfx, year, month, utc_hour, spots, days, stations, skimmers "
                               f"FROM read_parquet('{target.as_posix()}') ORDER BY de_pfx").fetchall()
             self.assertEqual(rows, [("80m", "LU", "JA", 2024, 2, 9, 2, 1, 1, 1), ("80m", "LU", "K", 2024, 2, 3, 1, 1, 1, 1)])
+
+    def test_openings_drop_wrong_copies(self):
+        import tempfile, zipfile
+        head = "callsign,de_pfx,de_cont,freq,band,dx,dx_pfx,dx_cont,mode,db,date,speed,tx_mode\n"
+        lines = [  # a station in Estonia signing ES5/LU0ZZZ, heard by three skimmers
+                 "OH0ZZZ,OH,EU,3525.4,80m,ES5/LU0ZZZ,ES,EU,CQ,20,2024-02-29 20:54:00,26,CW",
+                 "DL0ZZZ,DL,EU,3525.4,80m,ES5/LU0ZZZ,ES,EU,CQ,18,2024-02-29 20:55:00,26,CW",
+                 "SM0ZZZ,SM,EU,3525.5,80m,ES5/LU0ZZZ,ES,EU,CQ,25,2024-02-29 20:56:00,26,CW",
+                 # two skimmers lose the prefix: confirmed by the old rule, and in the wrong country
+                 "OZ0ZZZ,OZ,EU,3525.4,80m,LU0ZZZ,LU,SA,CQ,9,2024-02-29 20:55:30,26,CW",
+                 "HA0ZZZ,HA,EU,3525.3,80m,LU0ZZZ,LU,SA,CQ,7,2024-02-29 20:57:00,26,CW",
+                 # one skimmer gets one letter wrong
+                 "G0ZZZ,G,EU,3525.4,80m,ES5/LU0ZZX,ES,EU,CQ,6,2024-02-29 20:58:00,26,CW",
+                 # the same short callsign hours later on another frequency, two skimmers: a real station, kept
+                 "AA0ZZZ,K,NA,3512.0,80m,LU0ZZZ,LU,SA,CQ,21,2024-02-29 03:01:00,30,CW",
+                 "AA1ZZZ,K,NA,3512.1,80m,LU0ZZZ,LU,SA,CQ,15,2024-02-29 03:02:00,30,CW"]
+        with tempfile.TemporaryDirectory() as folder:
+            data, out = Path(folder) / "rbn", Path(folder) / "parquet"
+            (data / "2024").mkdir(parents=True)
+            with zipfile.ZipFile(data / "2024" / "20240229.zip", "w") as archive:
+                archive.writestr("20240229.csv", head + "\n".join(lines) + "\n")
+            rbn.month_to_parquet(data, out, 2024, 2, out / "_work")
+            target = Path(folder) / "openings" / "2024-02.parquet"
+            done = rbn.month_openings(rbn.parquet_path(out, 2024, 2), target)
+            self.assertEqual(done, {"read": 8, "wrong": 3, "counted": 5, "rows": 4})
+            rows = duckdb.sql(f"SELECT dx_pfx, de_cont, utc_hour, sum(spots) FROM read_parquet('{target.as_posix()}') "
+                              f"GROUP BY ALL ORDER BY dx_pfx").fetchall()
+            self.assertEqual(rows, [("ES", "EU", 20, 3), ("LU", "NA", 3, 2)])
 
 
 class BatchTest(unittest.TestCase):

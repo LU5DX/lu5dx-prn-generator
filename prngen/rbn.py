@@ -157,34 +157,88 @@ def month_to_parquet(folder: Path, out: Path, year: int, month: int, work: Path)
 
 
 # --- Observed openings -----------------------------------------------------------------------------------------
+#
+# Two tests decide which spots count.
+#
+# 1. Wrong copies. Spots are grouped by band, time (window) and frequency (khz). In a group, a callsign heard by
+#    two or more skimmers is taken as right; a callsign in the same group heard by fewer skimmers that differs
+#    from it in one character, or is its tail (ES5/LU1FAM copied as LU1FAM, DL7ON as L7ON), is a wrong copy of it
+#    and its spots in that group are dropped. Every spot belongs to four overlapping groups (the time and the
+#    frequency grid, each also shifted by half a step), so two spots closer than half a window and khz always
+#    share one.
+# 2. Confirmation. Of what is left, a callsign counts on a band on a UTC day when at least min_skimmers different
+#    skimmers spotted it that day on that band.
+#
+# The first test is needed because wrong copies repeat: the same truncated callsign comes from dozens of skimmers
+# for years, passes the second test, and lands in another country.
 
-OPENINGS_SQL = """
+_SPOTS_SQL = """
+CREATE TEMP TABLE spots AS
+SELECT row_number() OVER () AS rid, band, dx, dx_pfx, dx_cont, de, de_pfx, de_cont, ts,
+       CAST(ts AS DATE) AS day, CAST(epoch(ts) AS BIGINT) AS t, freq
+FROM read_parquet('{source}')
+WHERE dx IS NOT NULL AND de IS NOT NULL AND band IS NOT NULL AND freq IS NOT NULL
+"""
+
+_GROUPED_SQL = """
+CREATE TEMP TABLE grouped AS
+SELECT rid, band, dx, de, g,
+       (t + (g % 2) * {half_window}) // {window} AS tb,
+       CAST(floor((freq + (g // 2) * {khz}) / {step}) AS BIGINT) AS fb
+FROM spots CROSS JOIN (SELECT unnest([0, 1, 2, 3]) AS g)
+"""
+
+_CELLS_SQL = """
+CREATE TEMP TABLE cells AS
+SELECT band, g, tb, fb, dx, count(DISTINCT de) AS n
+FROM grouped
+GROUP BY ALL
+"""
+
+_WRONG_SQL = """
+CREATE TEMP TABLE wrong AS
+SELECT DISTINCT x.band, x.g, x.tb, x.fb, x.dx
+FROM cells x JOIN cells y USING (band, g, tb, fb)
+WHERE y.n >= 2 AND y.n > x.n AND x.dx <> y.dx
+  AND (ends_with(y.dx, x.dx)
+       OR (abs(length(x.dx) - length(y.dx)) <= 1 AND levenshtein(x.dx, y.dx) = 1))
+"""
+
+_KEPT_SQL = """
+CREATE TEMP TABLE kept AS
+SELECT * FROM spots
+WHERE rid NOT IN (SELECT gr.rid FROM grouped gr JOIN wrong w USING (band, g, tb, fb, dx))
+"""
+
+_OPENINGS_SQL = """
 COPY (
     WITH real_calls AS (
-        SELECT dx, band, CAST(ts AS DATE) AS day
-        FROM read_parquet('{source}')
+        SELECT dx, band, day
+        FROM kept
         GROUP BY ALL
         HAVING count(DISTINCT de) >= {min_skimmers}
     )
     SELECT r.band, r.dx_pfx, r.dx_cont, r.de_pfx, r.de_cont,
            year(r.ts) AS year, month(r.ts) AS month, hour(r.ts) AS utc_hour,
            count(*) AS spots,
-           count(DISTINCT CAST(r.ts AS DATE)) AS days,
+           count(DISTINCT r.day) AS days,
            count(DISTINCT r.dx) AS stations,
            count(DISTINCT r.de) AS skimmers
-    FROM read_parquet('{source}') r
-    JOIN real_calls c ON c.dx = r.dx AND c.band = r.band AND c.day = CAST(r.ts AS DATE)
+    FROM kept r
+    JOIN real_calls c USING (dx, band, day)
     GROUP BY ALL
 ) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
 """
 
 
-def month_openings(source: Path, target: Path, min_skimmers: int = 2) -> int:
-    """Summarise one monthly Parquet file into observed openings. Returns the number of rows written.
+def month_openings(source: Path, target: Path, min_skimmers: int = 2, window: int = 600, khz: float = 0.3,
+                   temp: Path | None = None) -> dict:
+    """Summarise one monthly Parquet file into observed openings.
 
-    Only spots of callsigns confirmed that day on that band by at least min_skimmers different skimmers count.
-    The rule works day by day, so each month can be done on its own: the whole archive at once does not fit.
-    No callsign is kept in the result.
+    Wrong copies are dropped first (groups of window seconds and khz kHz), then only callsigns confirmed that day
+    on that band by at least min_skimmers different skimmers count. Both tests work within a day, so each month
+    can be done on its own: the whole archive at once does not fit. No callsign is kept in the result.
+    Returns the counts: spots read, wrong copies dropped, spots counted, rows written.
     """
     import duckdb
 
@@ -192,9 +246,16 @@ def month_openings(source: Path, target: Path, min_skimmers: int = 2) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_suffix(".part")
     con = duckdb.connect()
-    con.execute(OPENINGS_SQL.format(source=Path(source).as_posix(), target=part.as_posix(),
-                                    min_skimmers=int(min_skimmers)))
-    rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
+    if temp is not None:
+        Path(temp).mkdir(parents=True, exist_ok=True)
+        con.execute(f"SET temp_directory = '{Path(temp).as_posix()}'")
+    values = {"source": Path(source).as_posix(), "target": part.as_posix(), "min_skimmers": int(min_skimmers),
+              "window": int(window), "half_window": int(window) // 2, "khz": float(khz), "step": 2 * float(khz)}
+    for sql in (_SPOTS_SQL, _GROUPED_SQL, _CELLS_SQL, _WRONG_SQL, _KEPT_SQL, _OPENINGS_SQL):
+        con.execute(sql.format(**values))
+    read = con.execute("SELECT count(*) FROM spots").fetchone()[0]
+    kept = con.execute("SELECT count(*) FROM kept").fetchone()[0]
+    rows, counted = con.execute(f"SELECT count(*), coalesce(sum(spots), 0) FROM read_parquet('{part.as_posix()}')").fetchone()
     con.close()
     part.replace(target)
-    return rows
+    return {"read": read, "wrong": read - kept, "counted": int(counted), "rows": rows}

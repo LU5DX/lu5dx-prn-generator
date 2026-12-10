@@ -310,8 +310,9 @@ def cmd_rbn_openings(args):
         target = work / source.name
         if target.is_file() and not args.fresh:
             continue
-        rows = rbn.month_openings(source, target, args.min_skimmers)
-        print(f"{source.stem}  {rows:>9,d} rows", flush=True)
+        done = rbn.month_openings(source, target, args.min_skimmers, args.window * 60, args.khz, work / "_tmp")
+        print(f"{source.stem}  {done['read']:>11,d} spots  {done['wrong']:>9,d} wrong copies  "
+              f"{done['counted']:>11,d} counted  {done['rows']:>9,d} rows", flush=True)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
@@ -496,6 +497,9 @@ def main(argv=None):
     ro.add_argument("--out", default="out/rbn-openings.parquet")
     ro.add_argument("--min-skimmers", type=int, default=2,
                     help="different skimmers that must hear a callsign on a band in a day for it to count")
+    ro.add_argument("--window", type=int, default=10,
+                    help="minutes within which spots on the same frequency are compared to find wrong copies")
+    ro.add_argument("--khz", type=float, default=0.3, help="how close in frequency, kHz, for that comparison")
     ro.add_argument("--fresh", action="store_true", help="redo the months already summarised")
     ro.set_defaults(func=cmd_rbn_openings)
 

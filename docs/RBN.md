@@ -12,7 +12,7 @@ the RBN community. Pending: write to them when there is something to show.
 | Download | `prngen rbn-fetch 2009-02-21 2026-12-07` | 6,500 daily files, 24.6 GB, in `out/rbn/<year>/` | 6 h 34 min |
 | Convert | `prngen rbn-parquet` (needs `pip install duckdb`) | 215 monthly Parquet files, 19.3 GB, in `out/rbn-parquet/year=<year>/` | 2 h 11 min |
 | Query | `prngen rbn-sql "SELECT ... FROM rbn"` | 2,380,810,850 spots | 12 to 14 s for a full scan |
-| Summarise | `prngen rbn-openings` | `out/rbn-openings.parquet`: 44,233,460 rows, 2,340,731,362 confirmed spots, 118 MB | 29 min |
+| Summarise | `prngen rbn-openings` | `out/rbn-openings.parquet`: 43,321,463 rows, 2,317,315,326 counted spots, 115.5 MB | more than 11 h, in two sittings (see "Wrong copies") |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so
 the local copy is for speed and to avoid asking the RBN server for the same files again.
@@ -73,6 +73,8 @@ Argentina and Uruguay heard in Japan:
   rule let nothing false through and dropped two spots that may have been real.
 - The rule is conservative: in the early years there were few skimmers, so a real spot can go unconfirmed.
 - Same skimmer, same station, twelve minutes apart: 2 dB and then 42 dB. The SNR of a single spot cannot be trusted.
+- This rule alone turned out not to be enough: see "Wrong copies" below. The figures in this section and the next
+  two are from before that test was added.
 
 160 m from the River Plate, seen through one well-equipped Uruguayan station (about 6,500 spots on 160 m): heard in
 the United States on 131 different days, in Canada on 50, in each of several European countries on 50 to 65, in
@@ -112,6 +114,243 @@ different stations and the different skimmers. No callsign is kept. `prngen rbn-
   and 32), early to mid afternoon here, which cannot be real on 160 m. That is about 3 % of the total towards
   Europe. Two skimmers can make the same misreading of a station near them. They fall outside any possible window,
   so the low-band rule has to discard hours with daylight at both ends rather than trust the count alone.
+  With the wrong-copy test added on 2026-12-10 those 96 day-hours come down to 16.
+
+## Wrong copies: two skimmers are not enough (2026-12-10)
+
+On 80 m, 15 % of the day-hours with a confirmed Argentine or Uruguayan station heard in Europe fell between 14 and
+21 UTC, the middle of the day here; on 160 m it had been 3 %. Looked at one by one, the callsigns behind them are of
+three kinds:
+
+- European callsigns copied wrongly so that they land on an Argentine prefix. A German DL7xx with the first letter
+  lost becomes L7xx; a Ukrainian UY7xx with one dot lost becomes AY7xx.
+- Real Argentine callsigns on the air from Europe with a portable prefix (ES5/, LZ/, DL/) that the skimmer drops.
+  About one spot in ten of such an operation loses the prefix, and the station appears to be in Argentina.
+- Callsigns that do not exist and have no original close by.
+
+What follows:
+
+- The same wrong copy comes from dozens of skimmers and repeats for years, so it passes the two-skimmer rule.
+- The European stations behind them are also on the air from 21 to 04 UTC, so the wrong copies are inside the real
+  window as well, where nothing gives them away. The impossible hours are only where they show.
+- It is not a low-band problem. The dropped prefixes appear on 20 m and 40 m just the same; the low bands are
+  simply where daylight exposes them.
+- Judging the callsign does not work. Dropping every callsign ever heard outside South America with the sun well up
+  here removed more than half the spots of the real window: an active station collects a bad day sooner or later.
+  The test has to be on the spot, not on the callsign.
+- A licence database would not settle it either: a real callsign can be in the wrong place, and it would have to
+  be the database of each year since 2009.
+
+The test, in `rbn-openings` since this date. Spots are grouped by band, time (10 minutes) and frequency (0.3 kHz).
+In a group, a callsign heard by two or more skimmers is taken as right; another callsign in the same group, heard by
+fewer skimmers, that differs from it in one character or is its tail, is a wrong copy and its spots in that group
+are dropped. Every spot belongs to four overlapping groups, so two spots close in time and frequency always share
+one. The two-skimmer rule is then applied to what is left. Options `--window` and `--khz` change the grouping.
+
+It is the idea behind the quality tags that cluster nodes work out live for skimmer spots, applied afterwards:
+the archive itself carries no such tag.
+
+| | Before | After |
+|---|---|---|
+| Counted spots, whole archive | 2,340.7 million | 2,317.3 million (about 1 % less on every main band) |
+| 80 m, here to Europe, 14 to 19 UTC (not possible) | 896 day-hours | 316 |
+| 80 m, here to Europe, 23 to 04 UTC (the real window) | 7,376 | 6,451 |
+| 160 m, here to Europe, 16 to 20 UTC (not possible) | 96 | 16 |
+| 160 m, here to Europe, 23 to 04 UTC | 2,505 | 2,429 |
+| 80 m, here to Japan | 308 spots, 12 months | 290 spots, 12 months |
+| 160 m, here to Japan | 5 spots | 5 spots |
+
+- Most of what could not be real is gone and the real windows are hardly touched. Towards North America and Oceania
+  almost nothing changes.
+- What is left in the afternoon is a long tail of one-off wrong copies, two to four spots each, with no original
+  within reach of the test.
+- The earlier table is kept as `out/rbn-openings-v1.parquet` for comparison.
+- Cost: more than eleven hours for the whole archive, against 29 minutes for the two-skimmer rule alone; the months
+  with 20 million spots take over ten minutes each. To do before the next full run: summarise before spreading
+  the spots over the four groups, replace "two or more different skimmers" by "smallest and largest skimmer name
+  differ", work with numbers instead of text, and run several months at once.
+
+Queries used on the way: `queries/80m-false-calls.sql` (truncated copies and daylight, per callsign and day) and
+`queries/80m-neighbours.sql` (which callsign keeps turning up next to a suspect one).
+
+## 80 m from Argentina and Uruguay: observed against VOACAP (2026-12-10)
+
+`queries/80m-gap.sql`: for each destination, the months and UTC hours where `openings` shows the band open against
+those where VOACAP opens it (records of the GF05 run, `--spread --snr 10`). A day-hour is a day with a confirmed
+spot in that hour, added over skimmer countries and years.
+
+| Towards | Observed day-hours | With the model closed |
+|---|---|---|
+| Japan | 162 | 162 (100 %) |
+| Europe | 8,402 | 1,374 (16 %) |
+| Oceania | 992 | 188 (19 %) |
+| North America | 5,037 | 445 (9 %) |
+| Africa | 511 | 0 |
+| South America | 2,413 | 0 |
+| South Asia | 20 | 20 (too few to say) |
+
+- Japan: the model never opens it; observed from 07 to 11 UTC, peak at 09.
+- Europe: the model opens 22 to 06 UTC and agrees with the bulk (peak 01 to 03). It misses the tail from 07 to 09
+  and the start at 21. Part of the 16 % is still the afternoon tail of wrong copies.
+- Oceania and North America: the model opens, but shifted. The observed peak is at 09 to 10 UTC, sunrise here,
+  where VOACAP opens in 27 to 49 of the 72 combinations of month and sunspot level, and at 11 UTC in 7.
+- Africa and South America: the model covers everything observed. No rule needed there.
+
+Added over the months, that table hides the structure. Towards North America (skimmers in the United States and
+Canada), by month:
+
+| Month | Evening peak | Trough | Sunrise peak | Closed by |
+|---|---|---|---|---|
+| January | 03 UTC (44) | 06 to 07 (3, 4) | 09 (60) | 11 |
+| April | 02 to 03 (70, 61) | 06 to 07 (3, 4) | 09 to 10 (61, 70) | 12 |
+| July | 02 to 03 (46, 48) | 07 (13) | 10 (81) | 12 |
+| September | 02 (31) | 06 to 07 (3, 2) | 10 (91) | 12 |
+| December | 03 (64) | 06 (9) | 09 (52) | 10 |
+
+- Two peaks in every month, with the band down in between: one after sunset here, a stronger one at sunrise here.
+- The sunrise peak moves: 08 to 09 UTC from November to January, 10 UTC from June to September.
+- February, May and November show no trough. They are the months of ARRL DX, WPX and CQ WW on CW: that is
+  activity, not propagation, and the counts have to be corrected for it before they are read as "how often".
+- Towards Europe there is a single hump that moves with the season: peak at 01 to 02 UTC and closed by 05 from May
+  to August; open until 06 to 07 in November and February.
+- Solar activity. The totals of two groups of years cannot be compared, because the network grew, but the shape
+  can. September towards North America: 26 day-hours at 02 UTC and 69 at 10 UTC in years of low activity (2009-10,
+  2017-21); 3 and 15 in years of high activity (2011-15, 2022-26). With high activity the evening part almost
+  disappears and only the sunrise peak is left. October does the same.
+- "North America" mixes both coasts. `openings` has only the country of the skimmer; to separate them the
+  skimmer locations are needed.
+
+So the rule cannot be a set of fixed UTC windows. It has to go by month and by sunspot level, which is how VOACAP
+is organised already.
+
+## How far below the criterion the model is (2026-12-10)
+
+"VOACAP does not open it" depends on settings that are mine: 1.5 kW, isotropic antennas, -145 dBW/Hz of noise at
+3 MHz, and "some mode with REL > 0 at 10 dB/Hz". So before adding observed hours to the model, how far off is it?
+`queries/80m-threshold.sql`, on the records already saved (no new VOACAP run), takes the median SNR of the best
+mode at 3.6 MHz and moves the threshold.
+
+Best median SNR the model reaches, any month and sunspot level:
+
+| Towards | Best SNR, dB/Hz | At, UTC | Observed peak, UTC |
+|---|---|---|---|
+| South America | 57 | all night | all night |
+| Africa | 20 | 23 to 05 | 23 to 03 |
+| North America | 11 | 00 to 08 | 02, and 09 to 10 |
+| Oceania | 11 | 07 to 09 | 09 to 10 |
+| Europe | 6 | 23 to 03 | 01 to 03 |
+| Japan | -25 | 09 | 09 |
+
+Share of the observed day-hours that fall where the model opens, and (in brackets) months and hours the model
+opens with nothing observed, of 288:
+
+| Threshold on the median SNR | Europe | North America | Oceania | Japan |
+|---|---|---|---|---|
+| REL > 0 at 10 dB/Hz (in use) | 84 % (0) | 91 % (3) | 81 % (12) | 0 % |
+| 0 dB/Hz | 79 % (0) | 74 % (1) | 51 % (4) | 0 % |
+| -10 dB/Hz | 88 % (0) | 92 % (4) | 86 % (16) | 0 % |
+| -15 dB/Hz | 91 % (3) | 96 % (5) | 96 % (29) | 0 % |
+| -20 dB/Hz | 93 % (3) | 98 % (5) | 99 % (41) | 0 % |
+| -40 dB/Hz | 94 % (10) | 100 % (10) | 99 % (92) | 17 % |
+
+- The criterion in use amounts to a median SNR of about -5 to -10 dB/Hz.
+- Europe, North America and Oceania are on the edge, not missed. The model puts them in the right hours, 6 to
+  11 dB/Hz at best, and 10 to 15 dB more of tolerance covers 91 to 99 % of what is observed while opening very few
+  hours in which nothing was ever heard (Oceania has few skimmers, so "nothing observed" means less there).
+- That offset is not necessarily an error of the model. The model gives the median day of the month; "observed"
+  here means heard at least once in that month and hour in eighteen years, which is the best day.
+- Europe levels off at 94 %: about 6 % of its day-hours are not reached at any threshold. That agrees with what is
+  left of the wrong copies in the afternoon, from an independent direction.
+- Japan is another matter. The model finds the right hour (09 UTC) and is 35 dB short. No setting closes that: it
+  is a model of hops with ground reflections applied to a path that works in another way.
+
+So for 80 m there are two cases, not one. Where the model is within 10 to 15 dB, a threshold for 80 m calibrated
+against RBN does the job, and the angles come from the model as on the other bands. Where it is tens of dB short
+(Japan, and presumably the other paths close to the antipodes), observation decides the hours and the angles stay
+open. To check before trusting it: the same from another origin, and what VOACAP's long-path model (Method 30)
+says about the hours towards Japan, since Method 25 forces the short-path model at 18,500 km.
+
+## Where the sun is when 80 m opens (2026-12-10)
+
+`queries/80m-sun.sql`: for every month and hour, the elevation of the sun here (34.6 S, 58.4 W) and at a point for
+the country of the skimmer; each end classed as night (more than 12 degrees below the horizon), twilight (12 to 0
+below), low (0 to 10 above) or high.
+
+| | Day-hours | Share |
+|---|---|---|
+| Night at both ends | 7,209 | 46.9 % |
+| Night or twilight at both ends, twilight at one at least | 4,355 | 28.4 % |
+| Sun low at one end, not high at the other | 2,582 | 16.8 % |
+| Sun high at one end at least | 1,210 | 7.9 % |
+
+| Towards | Night at both | With twilight | With low sun | With high sun |
+|---|---|---|---|---|
+| Africa | 71 % | 18 % | 8 % | 3 % |
+| North America | 54 % | 21 % | 17 % | 8 % |
+| Europe | 45 % | 33 % | 15 % | 7 % |
+| Oceania | 23 % | 33 % | 30 % | 14 % |
+| Japan | 0 % | 25 % | 48 % | 27 % |
+
+- Three quarters of everything observed happens with both ends in the dark or in twilight.
+- Japan never opens with night at both ends: it is close to the antipodes, the two places share no darkness, and
+  the path exists only along the grey line. That is why VOACAP never opens it, and why observation has to decide.
+- The "low sun" share is real: the band stays open for up to an hour after sunrise. It cannot be thrown away.
+- In years of low activity the band holds on longer with the sun up: with high sun, 9.7 % against 4.2 % towards
+  North America, 19.2 % against 6.3 % towards Oceania, 38.8 % against 12.9 % towards Japan. Europe goes the other
+  way (5.4 % against 10.8 %), which says that its "high sun" is still mostly wrong copies.
+
+A warning against turning this into a threshold. These are long paths from one place. The same measure on other
+paths of the table, 80 m:
+
+| Path | Distance | No sun at either end | Low at one | High at one | High at both |
+|---|---|---|---|---|---|
+| England to Germany | 800 km | 60 % | 14 % | 8 % | 18 % |
+| Germany to Italy | 900 km | 66 % | 13 % | 3 % | 18 % |
+| Germany to European Russia | 1,900 km | 86 % | 11 % | 3 % | 0.6 % |
+| Germany to Asiatic Russia | 4,100 km | 88 % | 10 % | 2 % | 0 % |
+| England to the United States | 5,700 km | 68 % | 24 % | 9 % | 0.4 % |
+| Germany to the United States | 6,500 km | 71 % | 22 % | 8 % | 0 % |
+| Argentina to the United States | 8,500 km | 74 % | 19 % | 6 % | 1.5 % |
+| Argentina to Germany | 11,600 km | 72 % | 14 % | 13 % | 0.9 % |
+| Australia to Germany | 16,200 km | 43 % | 29 % | 28 % | 0.1 % |
+| Argentina to Japan | 18,500 km | 28 % | 46 % | 26 % | 0 % |
+
+- Short paths open in full daylight at both ends: a sun limit would erase real propagation.
+- Sun high at one end turns up on every path, 2 to 28 %, and follows the geometry, not the distance: the paths
+  close to the antipodes have the most.
+- Sun high at both ends beyond 2,000 km is next to nothing everywhere.
+
+So no sun threshold goes into the rule. Observation decides, path by path; the cleaning is done by the wrong-copy
+test and the two-skimmer rule; the sun stays only as a sanity check for the one case that is empty worldwide (high
+at both ends on a long path), and as a flag to look at, not as a filter.
+
+Limits of these tables: each country is one point (the United States on the east coast, which distorts the paths
+from Japan); Buenos Aires stands for all of Argentina and Uruguay, and the sun rises 40 minutes later in Mendoza;
+the 15th of the month and the half hour stand for the whole cell. And the right variable is not the sun at the
+ends but the absorption along the path.
+
+## Background: NM7M's tutorial
+
+Bob Brown, NM7M (physicist, University of California at Berkeley), "NM7M's HF Propagation tutorial", 1998, edited
+by Thierry Lombry, LX4SKY, in 2004: http://www.astrosurf.com/lombry/qsl-hf-tutorial-nm7m.htm . What matters here:
+
+- On 160, 80 and 40 m the limit is absorption, not the MUF; on the high bands it is the other way round. For 80
+  and 160 m the criterion is darkness along the path, and he considers prediction programs of no use there.
+- The basic window is geometry: towards the east, from sunset here to sunrise there; towards the west, from
+  sunset there to sunrise here. The tables above show exactly that.
+- The E layer follows the sun: foE = 0.9 [(180 + 1.44 SSN) cos Z]^0.25 MHz, with Z the zenith angle. It gives a
+  continuous measure of "how much daylight" that already includes the sunspot number (about 20 % more from
+  minimum to maximum), to be evaluated along the path and not only at the ends.
+- At night electrons in the D region attach to oxygen molecules and stop absorbing; sunlight frees them again.
+- Atmospheric noise travels through the dark side like any signal and is lowest near dawn: part of why the
+  sunrise peak is stronger than the evening one may be signal-to-noise at the skimmer, not signal.
+- On 160 m long-haul signals travel in a duct between the night-time E layer and the bottom of the F region,
+  without ground reflections, and the geomagnetic field matters (the electron gyro-frequency is close to the band).
+  VOACAP models hops with ground reflections, so its modes are a doubtful source of arrival angles for 160 m.
+- Magnetic storms are what upsets predictions most, above all on high-latitude paths. The archive is daily, so it
+  can be crossed with the Ap index later.
+- In the logs of a contest expedition he found that where the operators are weighs more than propagation. The same
+  bias as the contest months above.
 
 ## What has to be handled before using it
 

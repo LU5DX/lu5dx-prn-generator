@@ -60,7 +60,7 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 | `logs` | Cuenta QSO entre zonas CQ en los logs públicos del CQ WW o del CQ WPX; reintenta y retoma |
 | `rbn-fetch` | Baja los archivos diarios de la Reverse Beacon Network a disco; retoma donde quedó |
 | `rbn-parquet` | Convierte esos archivos a un Parquet por mes (necesita `pip install duckdb`) |
-| `rbn-openings` | Resume los spots confirmados en una tabla de aperturas observadas, por banda, países, año, mes y hora UTC |
+| `rbn-openings` | Descarta las copias erróneas de indicativos y resume los spots confirmados en una tabla de aperturas observadas, por banda, países, año, mes y hora UTC |
 | `rbn-sql` | Corre una consulta SQL sobre los datos de la RBN: tabla `rbn` (todos los spots) y tabla `openings` (el resumen). Con `--file` lee la consulta de un archivo (`queries/`) |
 
 ### Uso
@@ -128,7 +128,7 @@ explains why the project exists and how it was first planned.
 | `logs` | Counts QSOs between CQ zones in the CQ WW or CQ WPX public logs; retries and resumes |
 | `rbn-fetch` | Downloads the Reverse Beacon Network daily files to disk; resumes where it stopped |
 | `rbn-parquet` | Converts those files to one Parquet file per month (needs `pip install duckdb`) |
-| `rbn-openings` | Summarises the confirmed spots into a table of observed openings, by band, countries, year, month and UTC hour |
+| `rbn-openings` | Drops wrongly copied callsigns and summarises the confirmed spots into a table of observed openings, by band, countries, year, month and UTC hour |
 | `rbn-sql` | Runs an SQL query on the RBN data: table `rbn` (every spot) and table `openings` (the summary). With `--file` it reads the query from a file (`queries/`) |
 
 ### Usage
