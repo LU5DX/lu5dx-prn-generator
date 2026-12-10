@@ -122,3 +122,44 @@ dipole heights of 10 to 40 m. "none" = that file has no data for the band.
 - 80 m towards JA: VOACAP's best median SNR is -25 dB/Hz with isotropic antennas, 35 dB short of opening, and its
   best months (October to February) do not match the operator's experience (May to July and September to
   November). Low bands on near-antipodal paths are outside what this model represents.
+
+## Angles for the hours the model does not open (2026-12-10)
+
+The archive of observations says when a band opens, never at what angle the signal arrives. For the months and
+hours that have signal on 80 m and that the model does not open ([RBN.md](RBN.md)), the angles have to come from
+somewhere. The candidate: the modes VOACAP works out for that hour all the same, on the assumption that it gets
+the level wrong and the geometry right.
+
+That can be tested where the model does open, by building the histogram in other ways and comparing it with the
+one in use (every mode with REL > 0, each counting one). Six origins, every destination with 2,000 open modes or
+more; difference in figure of merit of a dipole at 10 to 40 m, dB:
+
+| Which modes count | 80 m, mean | 80 m, worst | 40 m, mean | 40 m, worst |
+|---|---|---|---|---|
+| All, weighted by power relative to the best of the hour | 1.26 | 3.22 | 2.84 | 6.51 |
+| Within 10 dB of the best of the hour | 0.83 | 2.20 | 2.14 | 5.82 |
+| Within 15 dB | 0.45 | 1.07 | 1.47 | 4.90 |
+| Within 20 dB | 0.41 | 2.27 | 0.79 | 2.56 |
+| Within 30 dB | 0.66 | 3.02 | 0.34 | 1.18 |
+| Within 40 dB | 0.75 | 3.11 | 0.22 | 0.83 |
+
+- Weighting by power is out. The strongest mode is the one with fewest hops and the lowest angle, so it pulls the
+  whole histogram down: the same thing Method 22 did.
+- "The modes within so many dB of the best of the hour, each counting one" reproduces the histogram in use. On
+  80 m the window is 15 dB (0.45 dB on average, no bias, 1.1 dB at worst over 23 paths), about the pass mark.
+- The window is not the same on every band (40 m wants 40 dB), because the criterion in use is an absolute level
+  and the best mode sits at a different height above it on each band. It has to be set band by band.
+
+Applied from GF05, 80 m, to the hours with signal that the model does not open:
+
+| Towards | Modes | Mean angle | 1 to 3 degrees | 4 to 8 | 9 to 15 | Over 15 |
+|---|---|---|---|---|---|---|
+| Japan | 668 | 3.5 | 62 % | 28 % | 10 % | 0 % |
+| Europe, hours added | 2,842 | 6.5 | 36 % | 33 % | 26 % | 5 % |
+| Europe, hours the model opens (for comparison) | 992 | 3.7 | 44 % | 54 % | 2 % | 0 % |
+
+What this does and does not show. It shows that, where it can be checked, a relative window gives the same angles
+as the criterion in use. It does not show that the geometry is right where the level is 35 dB short: towards
+Japan the path may run in a duct, without the ground reflections VOACAP assumes, and nothing in the archive can
+tell. Those histograms should be marked as of lower confidence, and a ray tracer is the way to do better.
+
