@@ -345,6 +345,31 @@ class RbnParquetTest(unittest.TestCase):
             self.assertEqual(rows, [("ES", "EU", 20, 3), ("LU", "NA", 3, 2)])
 
 
+class NodesTest(unittest.TestCase):
+    def test_base_call_and_grid(self):
+        from prngen import nodes
+        self.assertEqual([nodes.base_call(c) for c in ("W3OA-2", "KM3T-3-2", "DK8NE/0", "K2PO/7", "LU0ZZZ", "AA0ZZ-#")],
+                         ["W3OA", "KM3T", "DK8NE", "K2PO", "LU0ZZZ", "AA0ZZ"])
+        lat, lon = nodes.grid_center("GF05TJ")
+        self.assertAlmostEqual(lat, -34.6, delta=0.05)
+        self.assertAlmostEqual(lon, -58.4, delta=0.05)
+        self.assertEqual(nodes.grid_center("JO50"), (50.5, 11.0))
+
+    def test_rbn_list_places_variants_of_a_node(self):
+        import tempfile
+        from prngen import nodes
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "rbn-nodes-2024-02-29.csv").write_text("call,grid\nAA0ZZZ-1,FN20kk\nOY0ZZZ,IP62\nJA0ZZZ,bad\n")
+            (Path(folder) / "rbn-nodes-20240301.json").write_text('[{"call": "ZL0ZZZ", "grid": "RE68XQ"}]')
+            found = nodes.read_rbn_nodes(Path(folder))
+            rows = nodes.from_rbn(["AA0ZZZ", "AA0ZZZ-1", "OY0ZZZ", "JA0ZZZ", "ZL0ZZZ"], found)
+            self.assertEqual({de: row["grid"] for de, row in rows.items()},
+                             {"AA0ZZZ": "FN20KK", "AA0ZZZ-1": "FN20KK", "OY0ZZZ": "IP62", "ZL0ZZZ": "RE68XQ"})
+            target = Path(folder) / "grids.csv"
+            nodes.save_located(target, rows)
+            self.assertEqual(nodes.load_located(target)["OY0ZZZ"]["source"], "rbn")
+
+
 class BatchTest(unittest.TestCase):
     def test_squares_and_chunks(self):
         squares = batch.load_squares()

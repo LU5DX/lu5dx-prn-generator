@@ -319,6 +319,43 @@ What this leaves for the rule on 80 m: keep the criterion of the other bands; le
 close to the antipodes, where no setting helps; and treat the edges from here as an open question, not as a
 calibration to apply everywhere.
 
+### Six origins
+
+The same comparison from four more places: Madrid (IN80), Helsinki (KP20), Tokyo (PM95) and Washington (FM19),
+runs kept under `out/`. Share of the observed day-hours that fall where the model opens with the criterion in use,
+80 m, by distance to the centre of the destination region:
+
+| Distance | Paths | Covered |
+|---|---|---|
+| Up to 10,000 km | 21 paths from the six origins, every direction | 91 to 100 %, most of them 99 or 100 % |
+| 10,700 km | Spain to Japan | 78 % |
+| 11,200 km | Finland to South America | 87 % |
+| 11,600 km | River Plate to Europe | 84 % |
+| 13,200 km | River Plate to Oceania | 81 % |
+| 13,500 km | Finland to Oceania | 27 % |
+| 14,500 km | Germany to Oceania | 9 % |
+| 15,800 km | Spain to Oceania | 2 % |
+| 17,000 km | Japan to South America | 0 % |
+| 18,500 km | River Plate to Japan | 0 % |
+
+- Up to 10,000 km the criterion of the other bands works on 80 m from every origin tried, from 35 S to 60 N. The
+  shortfall from here towards North America (91 %, 9,200 km) is the low end of that group, not an exception.
+- Between 10,500 and 12,000 km it loses the edges: 78 to 87 %.
+- Beyond 13,000 km it fails on every path between the two hemispheres, whatever the latitude of the northern end:
+  27 % from 60 N, 9 % from 50 N, 2 % from 40 N. A lower threshold recovers part of it from Finland and Germany
+  (80 % and 67 % at -20 dB/Hz) and little from Spain and Japan (41 % and 6 %): in some the model is short, in
+  others it opens at the wrong hours.
+- The one long path inside one hemisphere, River Plate to Oceania, holds at 81 %. So distance alone is not the
+  switch either, and one path is too little to say what is.
+- Not usable: the United States towards Japan, Asia and Oceania. The stations heard there are mostly on the west
+  coast and the model was run from the east; `openings` cannot tell them apart. Japan to Africa and River Plate to
+  South Asia have 28 and 20 day-hours.
+
+What decides, then, is not an index of distance or of how close to the antipodes a path is, but the agreement
+itself: where the archive has enough data for a pair of regions and the model covers most of it, the model is
+used; where it does not, observation is. Where there is no data, the model is trusted up to about 10,000 km and
+marked as uncertain beyond about 12,000.
+
 ## Where the sun is when 80 m opens (2026-12-10)
 
 `queries/80m-sun.sql`: for every month and hour, the elevation of the sun here (34.6 S, 58.4 W) and at a point for
@@ -436,6 +473,37 @@ by Thierry Lombry, LX4SKY, in 2004: http://www.astrosurf.com/lombry/qsl-hf-tutor
   can be crossed with the Ap index later.
 - In the logs of a contest expedition he found that where the operators are weighs more than propagation. The same
   bias as the contest months above.
+
+## Where the skimmers are (2026-12-10)
+
+The archive has 3,251 skimmer callsigns (2,749 without the suffixes that tell the receivers of one station apart);
+302 of them make 90 % of the spots and 730 make 99 %. Of the 869 with most spots, 432 are in Europe and 259 in
+North America; South America has 20, Oceania 21 and Africa 16. That is why "never heard" means little towards
+those continents.
+
+`prngen rbn-locate` writes `out/skimmer-grids.csv` (callsign, locator, latitude, longitude, source) from two
+sources:
+
+- The RBN node list (https://reversebeacon.net/nodes/detail.php), which gives the locator of the nodes heard in the
+  last hour. One capture, 283 nodes, places 57 % of the spots of the whole archive. More captures at other times
+  (a contest weekend has most nodes on) add the active ones that were off; saved as `out/rbn-nodes-*.json` they
+  are read on the next run.
+- The HamQTH callbook (https://www.hamqth.com/developers.php, free with an account) for the rest, most spots
+  first: 36 % more. Data provided by HamQTH.com.
+
+| | Skimmers | Share of the spots |
+|---|---|---|
+| Placed by the RBN list | 413 | 57.4 % |
+| Placed by HamQTH | 428 | 35.7 % |
+| Not found | 141 | 6.0 % |
+| Not looked up (the tail) | 2,269 | 1.0 % |
+
+- A callbook gives the address of the licence, which is not always where the receiver is; good enough to tell
+  regions apart, not for fine work. Callsigns on the air from another country (prefix and stroke) are left out.
+- The United States can now be split: 99 % of its spots are placed, 73 % east of 90 W, 7 % in the middle, 18 %
+  west of 105 W.
+- Still without a place: the stations heard. For a large country as origin that is worked around by taking the
+  path the other way, with the skimmer at that end.
 
 ## What has to be handled before using it
 

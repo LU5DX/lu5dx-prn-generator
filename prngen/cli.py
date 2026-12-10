@@ -1,6 +1,7 @@
-"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-sql."""
+"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-sql | rbn-locate."""
 
 import argparse
+import csv
 import os
 import sys
 import time
@@ -324,6 +325,42 @@ def cmd_rbn_openings(args):
           f"{time.perf_counter() - started:.0f} s")
 
 
+def cmd_rbn_locate(args):
+    import getpass
+    from . import nodes
+    with Path(args.skimmers).open(newline="", encoding="utf-8") as handle:
+        listed = [(row["de"], int(row["spots"])) for row in csv.DictReader(handle)]
+    total = sum(spots for _, spots in listed)
+    weight = dict(listed)
+    located = nodes.load_located(args.out)
+    located.update(nodes.from_rbn([de for de, _ in listed], nodes.read_rbn_nodes(Path(args.nodes))))
+    nodes.save_located(args.out, located)
+
+    def covered():
+        return sum(weight[de] for de, row in located.items() if row["grid"] and de in weight) / total
+
+    print(f"{len(listed):,d} skimmers; {covered():.1%} of the spots located so far")
+    pending, share = [], covered()
+    for de, spots in listed:  # most spots first
+        if share >= args.target / 100:
+            break
+        if de not in located:
+            pending.append(de)
+            share += spots / total
+    if not pending or args.no_hamqth:
+        print(f"{len(pending)} to look up; {args.out}")
+        return
+    user = args.user or input("HamQTH callsign: ").strip()
+    token = nodes.hamqth_login(user, getpass.getpass("HamQTH password (not shown, not kept): "))
+    started = time.perf_counter()
+    for first in range(0, len(pending), 50):  # saved every 50, so the run can resume
+        if time.perf_counter() - started > 3000:
+            sys.exit("the HamQTH token lasts an hour: run the command again to go on")
+        located.update(nodes.from_hamqth(pending[first:first + 50], token, args.pause))
+        nodes.save_located(args.out, located)
+    print(f"\n{covered():.1%} of the spots located; {args.out}. Data provided by HamQTH.com")
+
+
 def _pairs(args):
     """(ours, reference) file pairs. Either side may be a folder: files are matched by name, sub-folders included."""
     ours_path, ref_path = Path(args.ours), Path(args.reference)
@@ -490,6 +527,16 @@ def main(argv=None):
     b.add_argument("--itshfbc", default="~/itshfbc")
     b.add_argument("--voacapl", default="voacapl")
     b.set_defaults(func=cmd_batch)
+
+    rl = sub.add_parser("rbn-locate", help="locators of the RBN skimmers, from the RBN node list and HamQTH")
+    rl.add_argument("--skimmers", default="out/skimmers.csv", help="de, spots: the skimmers of the archive")
+    rl.add_argument("--nodes", default="out", help="folder with captures of the RBN node list (rbn-nodes-*)")
+    rl.add_argument("--out", default="out/skimmer-grids.csv")
+    rl.add_argument("--target", type=float, default=99.0, help="stop when this share of the spots is located, %%")
+    rl.add_argument("--user", help="HamQTH callsign; asked for if missing")
+    rl.add_argument("--pause", type=float, default=1.0, help="seconds between HamQTH requests")
+    rl.add_argument("--no-hamqth", action="store_true", help="use the RBN list only")
+    rl.set_defaults(func=cmd_rbn_locate)
 
     ro = sub.add_parser("rbn-openings", help="summarise the confirmed RBN spots into a table of observed openings")
     ro.add_argument("--parquet", default="out/rbn-parquet")
