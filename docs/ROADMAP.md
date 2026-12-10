@@ -15,8 +15,7 @@ in GitHub Actions.
   the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
 - The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
   structure by month and solar activity, and where the sun is when the band opens. No code for the rule yet.
-- Next: find where the model starts to fail on 80 m (distance or geometry), so that the paths left to
-  observation are defined by a number.
+- Next: runs of the model from more origins at different latitudes, to see on which paths it fails on 80 m.
 
 ## Decisions taken
 
@@ -186,10 +185,16 @@ origin inside it or next to it (the South America problem again), and the cap of
      numbers, not by argument.
    - Method 30 from GF05 to Japan, done 2026-12-10: the long-path model is just as short (35 to 40 dB), so for
      that path the hours come from observation.
-   - Next steps: find at what distance, or in what geometry, the model starts to fail (the table has every pair of
-     countries; a handful of VOACAP runs from origins with many skimmers will do), so that "close to the
-     antipodes" becomes a number; then, for those paths, a table by month and sunspot level of the observed
-     hours; and look into why the edges are missed from here and not from Germany.
+   - Next steps: runs of the model from a few more origins with many skimmers and at different latitudes (Iberia,
+     Finland, Japan, the east coast of North America), to see on which paths it fails without assuming that
+     distance is what decides; then, for those paths, a table by month and sunspot level of the observed hours,
+     using both directions of a path where one has more data (Japan to the River Plate has four times more than
+     the other way); and look into why the edges are missed from here and not from Germany.
+   - Geomagnetic activity (2026-12-10, [RBN.md](RBN.md)): it cuts the paths from high latitudes by half or more
+     in storms and leaves those from central Europe, Iberia and here untouched. It decides the days, not the
+     hours, so it does not enter the rule from here; for origins at high latitude it has to be kept in mind when
+     the counts are read as "how often". And "close to the antipodes" is not a class of its own: the pairs with
+     data nearly all have one end at 34 to 41 S, so distance and latitude cannot be told apart with this archive.
    - To check later: how much the wrong copies weigh in the RBN data of 40 m to 10 m. The validation of the
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years

@@ -378,6 +378,42 @@ from Japan); Buenos Aires stands for all of Argentina and Uruguay, and the sun r
 the 15th of the month and the half hour stand for the whole cell. And the right variable is not the sun at the
 ends but the absorption along the path.
 
+## Geomagnetic activity on 80 m (2026-12-10)
+
+On the low bands the day-to-day changes are put down to geomagnetic activity, and the table of openings, added by
+month, cannot show that. `queries/80m-paths-daily.sql` writes one row per path and UTC day (only days on which a
+skimmer of the destination reported something on 80 m), and that is crossed with the daily Ap index published by
+GFZ Potsdam (https://kp.gfz.de/en/data , file `Kp_ap_Ap_SN_F107_since_1932.txt`, which also has the daily sunspot
+number and 10.7 cm flux). A path counts as heard on a day with two spots or more.
+
+Days heard against days expected, the expectation being the share of days heard in the same year and month (so
+that season, solar cycle and the growth of the network cancel out):
+
+| Path | Quiet (Ap under 8) | Active (16 to 29) | Storm (30 and over) | Heard / expected in storms |
+|---|---|---|---|---|
+| North of 59 N to Oceania | 1.11 | 0.64 | 0.46 | 14 / 30.2 |
+| North of 59 N to North America | 1.03 | 0.93 | 0.73 | 96 / 132.4 |
+| Central Europe to North America | 1.00 | 1.00 | 0.99 | 194 / 196.1 |
+| Central Europe to Oceania | 0.97 | 1.09 | 1.14 | 89 / 77.9 |
+| European Russia to Oceania | 0.96 | 1.09 | 1.17 | 100 / 85.4 |
+| Iberia and the Canaries to Oceania | 0.96 | 0.87 | 1.23 | 19 / 15.4 |
+| Iberia to South America | 0.91 | 0.99 | 1.45 | 14 / 9.7 |
+| River Plate to Europe | 0.98 | 1.12 | 1.02 | 36 / 35.3 |
+| River Plate to North America | 0.98 | 1.06 | 1.04 | 49 / 47.3 |
+| Japan to the River Plate | 0.95 | 1.50 | 0.61 | 2 / 3.3 |
+| River Plate to Japan | 0.88 | 1.05 | 0.44 | 1 / 2.3 |
+
+- The effect is large where the path starts or runs at high latitude: from Scandinavia and Finland, Oceania is
+  heard on 20 % of the quiet days and 7 % of the storm days, and North America on 68 % against 44 %.
+- From central Europe, Iberia and the River Plate there is no loss in storms; if anything a little more is heard.
+  With the same destination (Oceania) and nearly the same distance, the origin 10 degrees further north decides.
+- So it is not a property of the paths close to the antipodes: it follows the latitude of the path, as NM7M says.
+- River Plate and Japan, both ways: fewer days in storms, but three days heard against six expected. It points
+  the same way and proves nothing.
+- For the statistics this means: geomagnetic activity explains which days a path opens, not the hours of the
+  month in which it can open. From here towards Europe and North America it changes nothing. For origins at high
+  latitude "how often" depends on it, and VOACAP has no input for it; the observed counts already contain it.
+
 ## Background: NM7M's tutorial
 
 Bob Brown, NM7M (physicist, University of California at Berkeley), "NM7M's HF Propagation tutorial", 1998, edited
