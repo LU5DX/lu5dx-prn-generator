@@ -332,15 +332,21 @@ def cmd_rbn_locate(args):
         listed = [(row["de"], int(row["spots"])) for row in csv.DictReader(handle)]
     total = sum(spots for _, spots in listed)
     weight = dict(listed)
+    if args.capture:
+        path, count = nodes.capture_rbn_nodes(Path(args.nodes))
+        print(f"{count} nodes on the air now, saved as {path}")
     located = nodes.load_located(args.out)
-    located.update(nodes.from_rbn([de for de, _ in listed], nodes.read_rbn_nodes(Path(args.nodes))))
+    calls = [de for de, _ in listed]
+    located.update(nodes.from_rbn(calls, nodes.read_rbn_nodes(Path(args.nodes), manual=True), "manual"))
+    located.update(nodes.from_rbn(calls, nodes.read_rbn_nodes(Path(args.nodes))))  # the RBN list wins
     nodes.save_located(args.out, located)
 
     def covered():
         return sum(weight[de] for de, row in located.items() if row["grid"] and de in weight) / total
 
     print(f"{len(listed):,d} skimmers; {covered():.1%} of the spots located so far")
-    pending, share = [], covered()
+    # Skimmers already looked up and not found count as dealt with: only a new capture of the RBN list places them.
+    pending, share = [], sum(weight[de] for de in located if de in weight) / total
     for de, spots in listed:  # most spots first
         if share >= args.target / 100:
             break
@@ -535,6 +541,8 @@ def main(argv=None):
     rl.add_argument("--target", type=float, default=99.0, help="stop when this share of the spots is located, %%")
     rl.add_argument("--user", help="HamQTH callsign; asked for if missing")
     rl.add_argument("--pause", type=float, default=1.0, help="seconds between HamQTH requests")
+    rl.add_argument("--capture", action="store_true",
+                    help="first save the RBN node list as it is now (nodes heard in the last hour)")
     rl.add_argument("--no-hamqth", action="store_true", help="use the RBN list only")
     rl.set_defaults(func=cmd_rbn_locate)
 

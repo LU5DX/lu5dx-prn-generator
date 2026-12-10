@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+RBN_NODES = "https://reversebeacon.net/nodes/detail_json.php"
 HAMQTH = "https://www.hamqth.com/api/v2"
 USER_AGENT = "lu5dx-prn-generator (https://github.com/LU5DX/lu5dx-prn-generator)"
 APP = "lu5dx-prn-generator"
@@ -37,10 +38,18 @@ def grid_center(grid: str) -> tuple[float, float]:
     return lat + 0.5, lon + 1.0
 
 
-def read_rbn_nodes(folder: Path) -> dict[str, str]:
-    """callsign -> locator from every capture of the RBN node list under folder (rbn-nodes-*.csv or .json)."""
+MANUAL = "rbn-nodes-manual.csv"  # call,grid: locators found by hand, used where the RBN list has none
+
+
+def read_rbn_nodes(folder: Path, manual: bool = False) -> dict[str, str]:
+    """callsign -> locator from every capture of the RBN node list under folder (rbn-nodes-*.csv or .json).
+
+    With manual=True, from the hand-made file only.
+    """
     found: dict[str, str] = {}
     for path in sorted(Path(folder).glob("rbn-nodes-*")):
+        if (path.name == MANUAL) != manual:
+            continue
         if path.suffix == ".json":
             pairs = [(n.get("call", ""), n.get("grid", "")) for n in json.loads(path.read_text(encoding="utf-8"))]
         elif path.suffix == ".csv":
@@ -52,6 +61,18 @@ def read_rbn_nodes(folder: Path) -> dict[str, str]:
             if call and _GRID.match(grid or ""):
                 found[call.strip().upper()] = grid.strip().upper()
     return found
+
+
+def capture_rbn_nodes(folder: Path, timeout: float = 60.0) -> tuple[Path, int]:
+    """Save the RBN node list as it is now (nodes heard in the last hour). Returns (file, number of nodes)."""
+    request = urllib.request.Request(RBN_NODES, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = response.read()
+    count = len(json.loads(data))
+    target = Path(folder) / f"rbn-nodes-{time.strftime('%Y%m%d-%H%M', time.gmtime())}.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    return target, count
 
 
 def load_located(path: Path) -> dict[str, dict]:
@@ -70,7 +91,7 @@ def save_located(path: Path, rows: dict[str, dict]) -> None:
     part.replace(path)
 
 
-def from_rbn(skimmers: list[str], nodes: dict[str, str]) -> dict[str, dict]:
+def from_rbn(skimmers: list[str], nodes: dict[str, str], source: str = "rbn") -> dict[str, dict]:
     """Rows for the skimmers the RBN list places, by exact callsign first and by base callsign otherwise."""
     by_base: dict[str, str] = {}
     for call, grid in nodes.items():
@@ -81,7 +102,7 @@ def from_rbn(skimmers: list[str], nodes: dict[str, str]) -> dict[str, dict]:
         if grid:
             lat, lon = grid_center(grid)
             rows[de] = {"de": de, "base": base_call(de), "grid": grid, "lat": f"{lat:.3f}", "lon": f"{lon:.3f}",
-                        "source": "rbn"}
+                        "source": source}
     return rows
 
 
