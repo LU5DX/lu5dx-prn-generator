@@ -544,6 +544,96 @@ UTC hour:
 - From Japan, 78 % of what the United States hears on 80 m is heard west of 105 W. That is why the comparison of
   the model run from Washington against "the United States" was not usable towards Japan, Asia and Oceania.
 
+## Signal against what is left of the wrong copies (2026-12-10)
+
+After the two tests there are still spots that cannot be real: stations of the United States "heard" in Europe on
+80 m between 14 and 18 UTC, the middle of the day there, on almost 20,000 day-hours. They are European DK and OK
+copied without the first letter. What they have in common is that a wrong copy is a station near the skimmer read
+as a far one. So it shows in one direction only: Argentine stations heard in Europe have 243 day-hours between 11
+and 18 UTC; European stations heard by skimmers in Argentina, Uruguay and Brazil have none.
+
+Asking for both directions to agree would clean it, and would be wrong: propagation on the low bands is not always
+the same both ways (the noise at each end is not), and it is enough for nobody to be calling at one end. Each
+direction has to be judged on its own.
+
+It can be, because the wrong copies are a constant share of the local traffic. Spots of "LU" and "CX" per million
+spots of European stations heard by the same skimmers, 80 m:
+
+| UTC | Per million |
+|---|---|
+| 02 | 549 |
+| 05 | 75 |
+| 08 | 50 |
+| 12 to 20 | 3 to 10 |
+| 22 | 57 |
+| 23 | 123 |
+
+From 12 to 20 UTC the rate sits on a floor of about 5 per million whatever the hour and however busy the band is.
+That floor is the background; with real propagation the rate is ten to a hundred times higher.
+
+`prngen rbn-signal` does this for every country heard from every continent, on every band, and writes the table
+`signal` (one row per band, country of the station, country of the skimmer, month and UTC hour, added over the
+years). The background is the mean rate of the lowest quarter of the hours; a month and hour has signal when its
+spots are more than four times what the background predicts for the local traffic of that month and hour, and too
+many to be chance (less than one in a thousand for a Poisson count), with two spots at least. It takes 16 seconds.
+
+The background differs a lot from country to country, which is why it has to be measured and not assumed:
+
+| Heard | In | Wrong copies per million local spots |
+|---|---|---|
+| Argentina | Europe | 5 |
+| Argentina | North America | 14 |
+| Japan | Europe | 26 |
+| Germany | North America | 159 |
+| United States | Europe | 783 |
+
+Months and countries of the skimmer with spots, and with signal, 80 m:
+
+| UTC | Argentina and Uruguay in Europe | United States in Europe |
+|---|---|---|
+| 02 | 380 / 266 | 411 / 400 |
+| 06 | 110 / 69 | 299 / 202 |
+| 09 | 18 / 10 | 137 / 42 |
+| 14 to 19 | 244 / 13 | 1,669 / 17 |
+| 21 | 101 / 16 | 388 / 109 |
+| 23 | 315 / 174 | 404 / 299 |
+
+- The afternoon goes almost entirely and the night window stays. What is left in the afternoon comes in bursts
+  (one station on a few days), which no count separates from a real opening.
+- It is conservative at the edges: a weak opening with two or three spots falls on the side of the background.
+- Where there are too few local spots to measure a floor (skimmers in Oceania, South America, Africa) the
+  background is taken as zero and the row is marked as not calibrated. There are few stations nearby to be read
+  wrongly, so little is lost.
+- On a short path between continents that is open all day the floor is real traffic and the quietest hours are
+  lost. No fixed ceiling tells that apart from a high rate of wrong copies.
+
+### The model against the signal
+
+Months and hours (of 288) with signal against those the model opens, 80 m, stations of the origin heard in the
+destination region:
+
+| Distance | Path | With signal | Model opens | Signal the model covers | Signal only |
+|---|---|---|---|---|---|
+| 5,100 to 6,800 km | seven paths from Spain, Germany, Finland and Japan | 37 to 165 | 152 to 167 | 95 to 100 % | 0 to 9 |
+| 7,600 to 9,200 km | nine paths | 72 to 151 | 129 to 174 | 87 to 100 % | 0 to 20 |
+| 9,300 km | Japan to Europe | 143 | 124 | 76 % | 35 |
+| 9,700 km | Japan to North America | 128 | 128 | 83 % | 22 |
+| 10,000 km | Germany to South America | 120 | 120 | 93 % | 8 |
+| 10,700 km | Spain to Japan | 47 | 89 | 77 % | 11 |
+| 11,600 km | River Plate to Europe | 131 | 86 | 63 % | 48 |
+| 13,200 km | River Plate to Oceania | 56 | 65 | 79 % | 12 |
+| 13,500 km | Finland to Oceania | 86 | 33 | 28 % | 62 |
+| 14,500 km | Germany to Oceania | 103 | 37 | 20 % | 82 |
+| 15,800 km | Spain to Oceania | 79 | 2 | 1 % | 78 |
+| 17,000 km | Japan to South America | 64 | 23 | 0 % | 64 |
+| 18,500 km | River Plate to Japan | 27 | 0 | 0 % | 27 |
+
+Counted in months and hours, not in day-hours, the edges weigh more than in the earlier tables: from here to
+Europe the model covers 63 % of the hours with signal and misses 48. With the observations cleaned this way the
+rule can be the simple one: a band counts as open in a month and hour when the model opens it or when there is
+signal. The model also opens hours that were never heard, many where the destination has few skimmers (126 of 163
+from Spain to southern Africa) and few where it has many (9 of 140 from here to North America); those stay.
+
 ## What has to be handled before using it
 
 - About 70 of the 391 spots on 80 m fall between 12 and 22 UTC. They are not all errors: from 19 to 22 UTC the

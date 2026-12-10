@@ -6,6 +6,7 @@ https://data.reversebeacon.net/rbn_history/YYYYMMDD.zip
 """
 
 import datetime
+import math
 import shutil
 import time
 import urllib.error
@@ -324,3 +325,98 @@ def month_job(job: dict) -> tuple[str, dict]:
     return source.stem, month_openings(source, job["target"], job["min_skimmers"], job["window"], job["khz"],
                                        Path(job["temp"]) / source.stem, job["grids"], job["threads"],
                                        job.get("memory"))
+
+
+# --- Signal against wrong copies -------------------------------------------------------------------------------
+#
+# What is left of the wrong copies after the two tests above is a station near the skimmer read as a far one, so
+# there are as many of them as there are local stations on the air: a constant share of the local spots. For a
+# country heard from a continent, the spots of that country per local spot (stations of the continent heard by its
+# own skimmers) are worked out for each UTC hour; the lowest quarter of the hours is the background, and a month
+# and hour count as signal when the spots stand clear of what the background predicts for the local activity of
+# that month and hour: more than factor times as many, and too many to be chance (the Chernoff bound of a Poisson
+# count with that mean, below one in chance). Each direction of a path is judged on its own: propagation is not always the same both
+# ways, and there may be nobody calling at one end.
+#
+# Where there are too few local spots to measure a floor, and for stations of the skimmer's own continent, the
+# background is left at zero and the cell is marked as not calibrated.
+#
+# Known limit: on a short path between continents that is open all day (North Africa or the Urals heard in
+# Europe) the floor is real traffic, not wrong copies, and the quietest hours are lost. The rate of wrong copies
+# differs a lot between countries (5 per million for Argentina heard in Europe, hundreds for the United States,
+# whose prefixes are what is left of DK or OK without the first letter), so no fixed ceiling tells the two apart.
+
+SIGNAL_SQL = """
+COPY (
+    WITH local AS (
+        SELECT band, de_pfx, month, utc_hour, sum(spots) AS local
+        FROM read_parquet('{openings}') WHERE dx_cont = de_cont GROUP BY ALL
+    ),
+    cells AS (
+        SELECT band, dx_pfx, any_value(dx_cont) AS dx_cont, de_pfx, any_value(de_cont) AS de_cont, month, utc_hour,
+               sum(spots) AS spots, sum(days) AS days, count(DISTINCT year) AS years
+        FROM read_parquet('{openings}') GROUP BY band, dx_pfx, de_pfx, month, utc_hour
+    ),
+    local_hour AS (
+        SELECT c.band, c.de_cont, l.utc_hour, sum(l.local) AS local
+        FROM local l JOIN (SELECT DISTINCT band, de_pfx, de_cont FROM cells) c USING (band, de_pfx)
+        GROUP BY ALL HAVING sum(l.local) >= {min_local}
+    ),
+    pairs AS (SELECT DISTINCT band, dx_pfx, de_cont FROM cells WHERE dx_cont <> de_cont),
+    heard AS (SELECT band, dx_pfx, de_cont, utc_hour, sum(spots) AS spots FROM cells GROUP BY ALL),
+    rates AS (
+        SELECT p.band, p.dx_pfx, p.de_cont, coalesce(h.spots, 0) / l.local AS rate
+        FROM pairs p JOIN local_hour l USING (band, de_cont)
+        LEFT JOIN heard h ON h.band = p.band AND h.dx_pfx = p.dx_pfx AND h.de_cont = p.de_cont
+                         AND h.utc_hour = l.utc_hour
+    ),
+    ranked AS (
+        SELECT *, row_number() OVER (PARTITION BY band, dx_pfx, de_cont ORDER BY rate) AS place,
+               count(*) OVER (PARTITION BY band, dx_pfx, de_cont) AS hours
+        FROM rates
+    ),
+    floors AS (
+        SELECT band, dx_pfx, de_cont, any_value(hours) AS hours,
+               avg(rate) FILTER (WHERE place <= greatest(1, hours // 4)) AS low
+        FROM ranked GROUP BY ALL
+    ),
+    background AS (
+        SELECT band, dx_pfx, de_cont, low AS rate
+        FROM floors WHERE hours >= {min_hours} AND low <= {ceiling}
+    )
+    SELECT c.band, c.dx_pfx, c.dx_cont, c.de_pfx, c.de_cont, c.month, c.utc_hour, c.spots, c.days, c.years,
+           coalesce(l.local, 0) AS local,
+           b.rate IS NOT NULL AS calibrated,
+           e.expected,
+           c.spots >= {min_spots} AND CASE WHEN e.expected <= 0 THEN true ELSE
+               c.spots > {factor} * e.expected
+               AND -e.expected + c.spots * (1 + ln(e.expected / c.spots)) < {log_chance} END AS signal
+    FROM cells c
+    LEFT JOIN local l USING (band, de_pfx, month, utc_hour)
+    LEFT JOIN background b ON b.band = c.band AND b.dx_pfx = c.dx_pfx AND b.de_cont = c.de_cont,
+    LATERAL (SELECT coalesce(b.rate, 0) * coalesce(l.local, 0) AS expected) e
+    ORDER BY c.band, c.dx_pfx, c.de_pfx, c.month, c.utc_hour
+) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
+"""
+
+
+def signal_table(openings: Path, target: Path, factor: float = 4.0, min_spots: int = 2,
+                 min_local: int = 10000, min_hours: int = 12, temp: Path | None = None,
+                 chance: float = 1000.0, ceiling: float = 1.0) -> tuple[int, int, int]:
+    """Mark, in the table of openings added over the years, the months and hours that stand clear of the wrong
+    copies. Returns (rows, rows with signal, rows whose background could be measured)."""
+    import duckdb
+
+    con = duckdb.connect()
+    if temp is not None:
+        Path(temp).mkdir(parents=True, exist_ok=True)
+        con.execute(f"SET temp_directory = '{Path(temp).as_posix()}'")
+    part = Path(target).with_suffix(".part")
+    con.execute(SIGNAL_SQL.format(openings=Path(openings).as_posix(), target=part.as_posix(), factor=float(factor),
+                                  min_spots=int(min_spots), min_local=int(min_local), min_hours=int(min_hours),
+                                  log_chance=-math.log(float(chance)), ceiling=float(ceiling)))
+    counts = con.execute(f"SELECT count(*), count(*) FILTER (WHERE signal), count(*) FILTER (WHERE calibrated) "
+                         f"FROM read_parquet('{part.as_posix()}')").fetchone()
+    con.close()
+    part.replace(target)
+    return counts

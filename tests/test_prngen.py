@@ -357,6 +357,32 @@ class RbnParquetTest(unittest.TestCase):
                               f"GROUP BY ALL ORDER BY dx_pfx").fetchall()
             self.assertEqual(rows, [("ES", "EU", 20, 3), ("LU", "NA", 3, 2)])
 
+    def test_signal_stands_clear_of_the_background(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            source, target = Path(folder) / "openings.parquet", Path(folder) / "signal.parquet"
+            # Skimmers in Europe: a million local spots every hour; "LU" at 5 per million all day (wrong copies)
+            # and 400 per million from 00 to 05 UTC (the band open).
+            duckdb.sql(f"""COPY (
+                SELECT '80m' AS band, 'DL' AS dx_pfx, 'EU' AS dx_cont, 'DL' AS de_pfx, 'EU' AS de_cont, 2024 AS year,
+                       1 AS month, h AS utc_hour, 1000000 AS spots, 30 AS days, 500 AS stations, 40 AS skimmers
+                FROM range(24) t(h)
+                UNION ALL
+                SELECT '80m', 'LU', 'SA', 'DL', 'EU', 2024, 1, h, CASE WHEN h < 6 THEN 400 ELSE 5 END,
+                       CASE WHEN h < 6 THEN 20 ELSE 3 END, 5, 10
+                FROM range(24) t(h)
+                UNION ALL  -- a country nobody is near: no local spots, so no background can be measured
+                SELECT '80m', 'LU', 'SA', 'ZS', 'AF', 2024, 1, 2, 3, 2, 1, 1
+            ) TO '{source.as_posix()}' (FORMAT parquet)""")
+            rows, signal, calibrated = rbn.signal_table(source, target)
+            self.assertEqual((rows, calibrated), (49, 24))
+            got = duckdb.sql(f"SELECT utc_hour FROM read_parquet('{target.as_posix()}') "
+                             f"WHERE dx_pfx = 'LU' AND de_pfx = 'DL' AND signal ORDER BY 1").fetchall()
+            self.assertEqual([h for (h,) in got], [0, 1, 2, 3, 4, 5])
+            loose = duckdb.sql(f"SELECT calibrated, signal FROM read_parquet('{target.as_posix()}') "
+                               f"WHERE de_pfx = 'ZS'").fetchall()
+            self.assertEqual(loose, [(False, True)])
+
 
 class NodesTest(unittest.TestCase):
     def test_base_call_and_grid(self):

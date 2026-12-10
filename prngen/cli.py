@@ -1,4 +1,4 @@
-"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-sql | rbn-locate."""
+"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-signal | rbn-sql | rbn-locate."""
 
 import argparse
 import csv
@@ -258,7 +258,7 @@ def cmd_rbn_sql(args):
     con = duckdb.connect()
     con.execute(f"CREATE VIEW rbn AS SELECT * FROM read_parquet('{files}')")
     for view, path in (("openings", Path(args.openings)), ("openings_grid", Path(args.openings_grid)),
-                       ("daily", Path(args.daily))):
+                       ("daily", Path(args.daily)), ("signal", Path(args.signal))):
         if path.is_file():
             con.execute(f"CREATE VIEW {view} AS SELECT * FROM read_parquet('{path.as_posix()}')")
     started = time.perf_counter()
@@ -343,6 +343,16 @@ def cmd_rbn_openings(args):
         rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
         print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB", flush=True)
     print(f"{time.perf_counter() - started:.0f} s")
+
+
+def cmd_rbn_signal(args):
+    if not Path(args.openings).is_file():
+        sys.exit(f"no {args.openings}: run rbn-openings first")
+    started = time.perf_counter()
+    rows, signal, calibrated = rbn.signal_table(Path(args.openings), Path(args.out), args.factor, args.min_spots,
+                                                temp=Path(args.out).parent / "_tmp")
+    print(f"{args.out}: {rows:,d} months and hours, {signal:,d} with signal, {calibrated:,d} with the background "
+          f"measured; {time.perf_counter() - started:.0f} s")
 
 
 def nodes_manual():
@@ -554,6 +564,7 @@ def main(argv=None):
     rq.add_argument("--openings-grid", default="out/rbn-openings-grid.parquet",
                     help="the summary by locator of the skimmer, available as the table openings_grid")
     rq.add_argument("--daily", default="out/rbn-daily.parquet", help="the summary by day, table daily")
+    rq.add_argument("--signal", default="out/rbn-signal.parquet", help="from rbn-signal, table signal")
     rq.add_argument("--rows", type=int, default=200, help="most rows to print")
     rq.set_defaults(func=cmd_rbn_sql)
 
@@ -570,6 +581,13 @@ def main(argv=None):
     b.add_argument("--itshfbc", default="~/itshfbc")
     b.add_argument("--voacapl", default="voacapl")
     b.set_defaults(func=cmd_batch)
+
+    rg = sub.add_parser("rbn-signal", help="mark the months and hours of the openings that stand clear of wrong copies")
+    rg.add_argument("--openings", default="out/rbn-openings.parquet")
+    rg.add_argument("--out", default="out/rbn-signal.parquet")
+    rg.add_argument("--factor", type=float, default=4.0, help="times the background the spots must exceed")
+    rg.add_argument("--min-spots", type=int, default=2, help="spots a month and hour needs to count at all")
+    rg.set_defaults(func=cmd_rbn_signal)
 
     rl = sub.add_parser("rbn-locate", help="locators of the RBN skimmers, from the RBN node list and HamQTH")
     rl.add_argument("--skimmers", default="out/skimmers.csv", help="de, spots: the skimmers of the archive")

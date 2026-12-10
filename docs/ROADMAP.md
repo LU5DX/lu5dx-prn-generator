@@ -16,8 +16,8 @@ in GitHub Actions.
   the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
 - The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
   structure by month and solar activity, and where the sun is when the band opens. No code for the rule yet.
-- Next: put into numbers when a pair of regions is left to observation on 80 m, and build the table of observed
-  hours for those pairs.
+- Next: the angles for the months and hours that come only from observation, and how they enter by sunspot
+  level; then 160 m with the same signal table.
 
 ## Decisions taken
 
@@ -201,6 +201,10 @@ origin inside it or next to it (the South America problem again), and the cap of
      hours, so it does not enter the rule from here; for origins at high latitude it has to be kept in mind when
      the counts are read as "how often". And "close to the antipodes" is not a class of its own: the pairs with
      data nearly all have one end at 34 to 41 S, so distance and latitude cannot be told apart with this archive.
+   - The rule, as it stands (2026-12-10): on 80 m a month and hour counts as open when the model opens it or when
+     the archive shows signal (`prngen rbn-signal`: spots standing clear of the background of wrong copies, each
+     direction judged on its own). No switch by distance, no sun threshold. Still to decide: how the months and
+     hours that come only from observation enter by sunspot level, and their angles.
    - To check later: how much the wrong copies weigh in the RBN data of 40 m to 10 m. The validation of the
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
