@@ -267,8 +267,57 @@ opens with nothing observed, of 288:
 So for 80 m there are two cases, not one. Where the model is within 10 to 15 dB, a threshold for 80 m calibrated
 against RBN does the job, and the angles come from the model as on the other bands. Where it is tens of dB short
 (Japan, and presumably the other paths close to the antipodes), observation decides the hours and the angles stay
-open. To check before trusting it: the same from another origin, and what VOACAP's long-path model (Method 30)
-says about the hours towards Japan, since Method 25 forces the short-path model at 18,500 km.
+open. The same from another origin, below, says the first case needs less than it seems.
+
+The long-path model does not change the picture for Japan. Method 25 forces the short-path model at 18,500 km, so
+I ran Method 30 for GF05 to Japan with the same settings (kept in `out/m30-ja`):
+
+| | Method 25 | Method 30 |
+|---|---|---|
+| Best median SNR at 3.6 MHz | -25 dB/Hz | -28 dB/Hz |
+| Highest REL | 0 | 0.01 |
+| Hours of the best SNR | 08 to 11 UTC | 07 to 11 UTC |
+| Observed day-hours within 20 dB of the best SNR of each month | 35 % | 73 % |
+
+- Both models are 35 to 40 dB short, so it is not an effect of having forced the short-path model.
+- Both put the best hour where the band is heard, and move it with the season the same way (earlier from November
+  to February, later from May to September), about an hour early in some months.
+- The long-path model follows the shape better: a threshold relative to the best SNR of each month covers 73 % of
+  what is observed with 36 months-and-hours open, 11 of them never observed. Not enough to do without the
+  observations, and its angles come from a fixed set.
+- The observations also show what neither run can: spots at 20 to 23 UTC in September and November, sunset here
+  and sunrise there, which is the long way round.
+- It is little data: 162 day-hours in eighteen years, and four months with one or two.
+
+### The same from Germany
+
+Germany is where RBN has most data. Run for JO50 with the same settings (`out/dl-jo50`), stations with prefix DL
+on 80 m against the same regions:
+
+| Towards | Distance | Observed day-hours | Covered by the criterion in use | Opened with nothing observed (of 288) |
+|---|---|---|---|---|
+| North America | 6,500 km | 33,906 | 100 % | 8 |
+| South Asia | 6,500 km | 2,802 | 100 % | 43 |
+| Southern Africa | 8,500 km | 363 | 100 % | 60 |
+| Japan and East Asia | 9,000 km | 3,055 | 99 % | 32 |
+| South America | 10,000 km | 2,917 | 98 % | 5 |
+| Oceania | 16,000 to 18,000 km | 3,153 | 9 % | 15 |
+
+- From Germany the criterion in use needs no change: it covers 98 to 100 % of what is observed on every path but
+  one, and towards North America and South America, where there are many skimmers, it opens almost nothing that
+  was never heard.
+- So the 10 to 15 dB found from here are not a general correction for 80 m. From here the model falls short at the
+  edges (84 % towards Europe, 91 % towards North America, 81 % towards Oceania); from Germany it does not. Why the
+  model does worse from the south is not understood: fewer stations calling here, the wrong copies still in the
+  European data, or the model itself in the southern hemisphere.
+- What the two origins share is the failure on the paths close to the antipodes: here to Japan (18,500 km, 0 %),
+  Germany to Australia and New Zealand (9 %, and 81 % at best with any threshold). Towards Oceania the band is
+  heard from Germany at 15 to 20 UTC, sunrise there, and the model opens it at 20 to 23; New Zealand is also heard
+  at 04 to 08 UTC, the long way round, which the model does not compute.
+
+What this leaves for the rule on 80 m: keep the criterion of the other bands; let observation decide on the paths
+close to the antipodes, where no setting helps; and treat the edges from here as an open question, not as a
+calibration to apply everywhere.
 
 ## Where the sun is when 80 m opens (2026-12-10)
 

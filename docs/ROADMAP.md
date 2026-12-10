@@ -15,8 +15,8 @@ in GitHub Actions.
   the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
 - The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
   structure by month and solar activity, and where the sun is when the band opens. No code for the rule yet.
-- Next: check the long-path model towards Japan (Method 30), then calibrate the threshold for 80 m from a
-  second origin.
+- Next: find where the model starts to fail on 80 m (distance or geometry), so that the paths left to
+  observation are defined by a number.
 
 ## Decisions taken
 
@@ -165,11 +165,12 @@ origin inside it or next to it (the South America problem again), and the cap of
 3. The low-band rule. **This is the next thing to do.** Where the model's criterion is validated (40 m to 10 m),
    use it. Where confirmed openings exist and the model has none, the observed data decides when the band is open.
    What the first measurements say ([RBN.md](RBN.md), 2026-12-10):
-   - 80 m. Towards Africa and South America the model covers everything observed: nothing to do. Towards Europe,
-     North America and Oceania the model has the right hours but sits on the edge of the criterion: 10 to 15 dB
-     more of tolerance covers 91 to 99 % of what is observed. That is a calibration of the threshold for 80 m, and
-     the angles then come from the model. Towards Japan it is 35 dB short and the path exists only along the grey
-     line: observed decides the hours.
+   - 80 m. The criterion of the other bands holds better than it first seemed. From Germany it covers 98 to 100 %
+     of what is observed on every path but one. From here it covers everything towards Africa and South America
+     and 81 to 91 % towards Europe, North America and Oceania, where 10 to 15 dB more of tolerance would close
+     the gap; since Germany does not need them, that is not applied as a general correction. Where the model
+     fails outright is on the paths close to the antipodes (here to Japan, Germany to Oceania): tens of dB short,
+     or open at the wrong hours. There observed decides the hours.
    - No fixed UTC windows and no sun threshold. The windows move with the month, change shape with solar activity
      (the evening part towards North America almost vanishes in active years), and what holds for long paths from
      here does not hold elsewhere: short paths open in full daylight. The rule goes by month and sunspot level,
@@ -183,10 +184,12 @@ origin inside it or next to it (the South America problem again), and the cap of
      doubtful, because long-haul signals there travel in a duct without ground reflections (NM7M) and VOACAP
      models hops; the alternatives are the 80 m statistics as a stand-in, or "not available". To be chosen with
      numbers, not by argument.
-   - Next steps: a run with Method 30 from GF05 to Japan, to see what the long-path model says about the hours;
-     then the threshold for 80 m, chosen with the same comparison from another origin with enough data (central
-     Europe, the east coast of North America), so that it is not a number made for one place; then, for the
-     paths the model cannot reach, a table by month and sunspot level of the observed hours.
+   - Method 30 from GF05 to Japan, done 2026-12-10: the long-path model is just as short (35 to 40 dB), so for
+     that path the hours come from observation.
+   - Next steps: find at what distance, or in what geometry, the model starts to fail (the table has every pair of
+     countries; a handful of VOACAP runs from origins with many skimmers will do), so that "close to the
+     antipodes" becomes a number; then, for those paths, a table by month and sunspot level of the observed
+     hours; and look into why the edges are missed from here and not from Germany.
    - To check later: how much the wrong copies weigh in the RBN data of 40 m to 10 m. The validation of the
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
