@@ -16,11 +16,11 @@ in GitHub Actions.
   the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
 - The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
   structure by month and solar activity, and where the sun is when the band opens. No code for the rule yet.
-- Angles for the hours that come only from observation: the modes within 15 dB of the best of the hour stand in
-  for the criterion in use on 80 m ([WEIGHTING.md](WEIGHTING.md)); lower confidence on the paths the model
-  cannot reach.
-- Next: how those hours enter by sunspot level (the smoothed number of each year and month), put the rule in
-  the generator, and then 160 m with the same signal table.
+- Angles for the hours that come only from observation: the modes close to the best of the hour, 5 to 8 dB on
+  the paths where the model is on the edge ([WEIGHTING.md](WEIGHTING.md)); the 80 m column towards Europe moves
+  1.5 to 2.5 dB with it. Lower confidence on the paths the model cannot reach.
+- Next: settle that window, check the factor between sunspot scales, put the rule in the generator, and then
+  160 m with the same signal table.
 
 ## Decisions taken
 

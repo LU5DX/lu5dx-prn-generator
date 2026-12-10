@@ -163,3 +163,47 @@ as the criterion in use. It does not show that the geometry is right where the l
 Japan the path may run in a duct, without the ground reflections VOACAP assumes, and nothing in the archive can
 tell. Those histograms should be marked as of lower confidence, and a ray tracer is the way to do better.
 
+### First 80 m column with the rule, from GF05 (2026-12-10)
+
+A trial outside the generator, to see what the rule does before building it in. Each year and month of the
+archive is given the sunspot level VOACAP was run with that is closest to its smoothed number (13-month mean of
+the daily numbers of the GFZ file, times 0.7 to go from the new scale to the old one: that factor is to be
+checked). An hour observed with signal, in either direction, is added at the levels at which it was seen. Months
+of the archive per level: 59 at 5, 36 at 25, 50 at 50, 49 at 75, 21 at 100, none at 150; at 150 there is nothing
+to add.
+
+Months, hours and levels (of 1,728) the model opens, and those the observations add:
+
+| Towards | Model | Added |
+|---|---|---|
+| Europe | 427 | 223 |
+| North America | 751 | 107 |
+| Oceania | 283 | 67 |
+| Japan | 0 | 162 |
+
+The 15 dB window found above does not carry over to these hours. It was measured on paths that are wide open,
+where the best mode is far above the level that counts. On the paths that matter here the model is on the edge:
+towards Europe the best mode is at 2 dB/Hz, the modes with REL > 0 reach 7 dB below it at most, and there are 2.3
+of them per hour. Fifteen decibels below the best let in four times as many modes per added hour as per hour the
+model opens, and the added hours swamp the rest.
+
+Mean angle of the 80 m column and figure of merit against N6BV (dipole at 10 to 40 m, dB), by the window used in
+the added hours:
+
+| | Europe | North America | Oceania | Japan |
+|---|---|---|---|---|
+| Model alone, as in use | 3.7 (-0.2) | 6.2 (-2.2) | 5.9 | none |
+| Added, best mode only | 3.9 (+0.7) | 6.2 (-2.2) | 6.5 | 3.7 |
+| Added, within 5 dB of the best | 4.2 (+1.7) | 6.3 (-2.0) | 7.1 | 4.3 |
+| Added, within 8 dB | 4.6 (+2.4) | 6.4 (-1.9) | 7.5 | 4.6 |
+| Added, within 15 dB | 5.4 (+3.4) | 6.6 (-1.6) | 8.1 | 4.1 |
+
+- Model alone, the 80 m column towards Europe is within 0.2 dB of N6BV's. Weighting by REL instead of counting
+  modes puts it 5 dB away: counting stays.
+- The added hours are edge hours and bring higher angles; how much they move the column depends on the window,
+  between 1 and 3.5 dB towards Europe. N6BV cannot referee: his files come from a model too and have no such
+  hours.
+- The window that matches how the model's own marginal hours are counted is 5 to 8 dB. That is the working
+  choice; the sensitivity is real and is stated here so that it is not mistaken for a result.
+- N6BV has no 80 m data towards Japan or Oceania; the rule gives both a column.
+
