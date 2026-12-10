@@ -325,6 +325,11 @@ def cmd_rbn_openings(args):
           f"{time.perf_counter() - started:.0f} s")
 
 
+def nodes_manual():
+    from . import nodes
+    return nodes.MANUAL
+
+
 def cmd_rbn_locate(args):
     import getpass
     from . import nodes
@@ -337,7 +342,7 @@ def cmd_rbn_locate(args):
         print(f"{count} nodes on the air now, saved as {path}")
     located = nodes.load_located(args.out)
     calls = [de for de, _ in listed]
-    located.update(nodes.from_rbn(calls, nodes.read_rbn_nodes(Path(args.nodes), manual=True), "manual"))
+    located.update(nodes.from_rbn(calls, nodes.read_manual(Path(args.manual)), "manual"))
     located.update(nodes.from_rbn(calls, nodes.read_rbn_nodes(Path(args.nodes))))  # the RBN list wins
     nodes.save_located(args.out, located)
 
@@ -537,6 +542,7 @@ def main(argv=None):
     rl = sub.add_parser("rbn-locate", help="locators of the RBN skimmers, from the RBN node list and HamQTH")
     rl.add_argument("--skimmers", default="out/skimmers.csv", help="de, spots: the skimmers of the archive")
     rl.add_argument("--nodes", default="out", help="folder with captures of the RBN node list (rbn-nodes-*)")
+    rl.add_argument("--manual", default=str(nodes_manual()), help="call,grid: locators found by hand")
     rl.add_argument("--out", default="out/skimmer-grids.csv")
     rl.add_argument("--target", type=float, default=99.0, help="stop when this share of the spots is located, %%")
     rl.add_argument("--user", help="HamQTH callsign; asked for if missing")

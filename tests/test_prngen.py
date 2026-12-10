@@ -368,6 +368,12 @@ class NodesTest(unittest.TestCase):
             target = Path(folder) / "grids.csv"
             nodes.save_located(target, rows)
             self.assertEqual(nodes.load_located(target)["OY0ZZZ"]["source"], "rbn")
+            manual = Path(folder) / "manual.csv"
+            manual.write_text("call,grid\nJA0ZZZ,PM64\n")
+            by_hand = nodes.from_rbn(["JA0ZZZ", "JA0ZZZ-1"], nodes.read_manual(manual), "manual")
+            self.assertEqual({de: (row["grid"], row["source"]) for de, row in by_hand.items()},
+                             {"JA0ZZZ": ("PM64", "manual"), "JA0ZZZ-1": ("PM64", "manual")})
+            self.assertEqual(nodes.read_manual(Path(folder) / "missing.csv"), {})
 
 
 class BatchTest(unittest.TestCase):

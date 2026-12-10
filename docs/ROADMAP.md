@@ -193,7 +193,7 @@ origin inside it or next to it (the South America problem again), and the cap of
    - Next steps: define that switch in numbers (how much data is enough, how much agreement is enough) for pairs of
      regions worldwide; for the pairs left to observation, a table by month and sunspot level of the observed
      hours, with the daily 10.7 cm flux instead of groups of years and both directions of a path where one has
-     more data. The skimmer locations exist since 2026-12-10 (`prngen rbn-locate`, 93 % of the spots placed): the
+     more data. The skimmer locations exist since 2026-12-10 (`prngen rbn-locate`, 97 % of the spots placed): the
      next thing is to carry them into the table of openings, so that a path is between two places and not
      between two countries.
    - Geomagnetic activity (2026-12-10, [RBN.md](RBN.md)): it cuts the paths from high latitudes by half or more

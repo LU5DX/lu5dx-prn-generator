@@ -38,29 +38,32 @@ def grid_center(grid: str) -> tuple[float, float]:
     return lat + 0.5, lon + 1.0
 
 
-MANUAL = "rbn-nodes-manual.csv"  # call,grid: locators found by hand, used where the RBN list has none
+MANUAL = Path(__file__).resolve().parent.parent / "data" / "skimmers-manual.csv"  # call,grid: found by hand
 
 
-def read_rbn_nodes(folder: Path, manual: bool = False) -> dict[str, str]:
-    """callsign -> locator from every capture of the RBN node list under folder (rbn-nodes-*.csv or .json).
+def _pairs_of(path: Path) -> list[tuple[str, str]]:
+    if path.suffix == ".json":
+        return [(n.get("call", ""), n.get("grid", "")) for n in json.loads(path.read_text(encoding="utf-8"))]
+    with path.open(newline="", encoding="utf-8") as handle:
+        return [(row["call"], row["grid"]) for row in csv.DictReader(handle)]
 
-    With manual=True, from the hand-made file only.
-    """
+
+def _valid(pairs) -> dict[str, str]:
+    return {call.strip().upper(): grid.strip().upper() for call, grid in pairs if call and _GRID.match(grid or "")}
+
+
+def read_rbn_nodes(folder: Path) -> dict[str, str]:
+    """callsign -> locator from every capture of the RBN node list under folder (rbn-nodes-*.csv or .json)."""
     found: dict[str, str] = {}
     for path in sorted(Path(folder).glob("rbn-nodes-*")):
-        if (path.name == MANUAL) != manual:
-            continue
-        if path.suffix == ".json":
-            pairs = [(n.get("call", ""), n.get("grid", "")) for n in json.loads(path.read_text(encoding="utf-8"))]
-        elif path.suffix == ".csv":
-            with path.open(newline="", encoding="utf-8") as handle:
-                pairs = [(row["call"], row["grid"]) for row in csv.DictReader(handle)]
-        else:
-            continue
-        for call, grid in pairs:
-            if call and _GRID.match(grid or ""):
-                found[call.strip().upper()] = grid.strip().upper()
+        if path.suffix in (".json", ".csv"):
+            found.update(_valid(_pairs_of(path)))
     return found
+
+
+def read_manual(path: Path = MANUAL) -> dict[str, str]:
+    """callsign -> locator from the hand-made list, used where the RBN list has none."""
+    return _valid(_pairs_of(Path(path))) if Path(path).is_file() else {}
 
 
 def capture_rbn_nodes(folder: Path, timeout: float = 60.0) -> tuple[Path, int]:

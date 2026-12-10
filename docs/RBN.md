@@ -481,7 +481,7 @@ The archive has 3,251 skimmer callsigns (2,749 without the suffixes that tell th
 North America; South America has 20, Oceania 21 and Africa 16. That is why "never heard" means little towards
 those continents.
 
-`prngen rbn-locate` writes `out/skimmer-grids.csv` (callsign, locator, latitude, longitude, source) from two
+`prngen rbn-locate` writes `out/skimmer-grids.csv` (callsign, locator, latitude, longitude, source) from these
 sources:
 
 - The RBN node list (https://reversebeacon.net/nodes/detail.php), which gives the locator of the nodes heard in the
@@ -493,11 +493,14 @@ sources:
 
 | | Skimmers | Share of the spots |
 |---|---|---|
-| Placed by the RBN list | 413 | 57.4 % |
-| Placed by HamQTH | 428 | 35.7 % |
-| Not found | 141 | 6.0 % |
+| Placed by the RBN list | 414 | 57.5 % |
+| Placed by HamQTH | 427 | 35.5 % |
+| Placed by hand | 83 | 4.3 % |
+| Not found | 85 | 1.7 % |
 | Not looked up (the tail) | 2,269 | 1.0 % |
 
+- Fifty callsigns that neither source had were looked up by hand and are kept in `data/skimmers-manual.csv`
+  (call, locator); the RBN list wins over them when it has the node.
 - A callbook gives the address of the licence, which is not always where the receiver is; good enough to tell
   regions apart, not for fine work. Callsigns on the air from another country (prefix and stroke) are left out.
 - The United States can now be split: 99 % of its spots are placed, 73 % east of 90 W, 7 % in the middle, 18 %
