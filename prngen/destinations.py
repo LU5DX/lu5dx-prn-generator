@@ -24,9 +24,18 @@ class Destination:
     kind: str                      # "zone", "state" or "region" in the list; "legacy" for the seven regions
     point: tuple[float, float]     # latitude and longitude of the point that stands for the destination
     spread: tuple = ()             # several points over the destination, where they are defined
+    weights: tuple = ()            # what each of them weighs, adding up to 1; empty when they weigh the same
 
     def points(self, spread: bool = True) -> tuple:
-        return self.spread if spread and self.spread else (self.point,)
+        """The points to compute. Those of a zone with weights (data/zone-points.csv) are always used; the
+        several points of the seven regions, only when asked."""
+        return self.spread if (spread or self.weights) and self.spread else (self.point,)
+
+    def weighted_points(self, spread: bool = True) -> tuple:
+        """((point, weight), ...): the weights of a zone add up to 1; any other point weighs 1."""
+        points = self.points(spread)
+        return tuple(zip(points, self.weights)) if self.weights and points is self.spread \
+            else tuple((point, 1.0) for point in points)
 
     @property
     def file_code(self) -> str:
@@ -35,8 +44,17 @@ class Destination:
         return self.code.replace("-", "_")
 
 
-def load_destinations(path=None) -> dict[str, Destination]:
-    """The destinations of a list (data/destinations.csv by default), in file order, by code."""
+def load_destinations(path=None, zone_points=None) -> dict[str, Destination]:
+    """The destinations of a list (data/destinations.csv by default), in file order, by code.
+
+    The zone rows of the default list take their several points and weights from data/zone-points.csv, when it
+    is there; zone_points gives another file, or False for none. The point of the row stays as the one a station
+    or a skimmer is assigned by.
+    """
+    several = {}
+    if zone_points is not False and (zone_points or path is None):
+        from . import zonepoints
+        several = zonepoints.load(zone_points or None)
     path = Path(path) if path else DESTINATIONS_FILE
     found = {}
     with path.open(newline="", encoding="utf-8") as handle:
@@ -52,6 +70,9 @@ def load_destinations(path=None) -> dict[str, Destination]:
             if not (-90 <= dest.point[0] <= 90 and -180 <= dest.point[1] <= 180 and 1 <= dest.cq_zone <= 40
                     and dest.kind in KINDS):
                 raise ValueError(f"{path}, line {n}: {code} has a latitude, longitude, zone or kind out of range")
+            if dest.kind == "zone" and code in several:
+                dest = Destination(code, dest.name, dest.cq_zone, dest.kind, dest.point,
+                                   tuple(where for where, _ in several[code]), tuple(w for _, w in several[code]))
             found[code] = dest
     if not found:
         raise ValueError(f"{path}: no destinations")

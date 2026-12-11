@@ -2,6 +2,8 @@
 rbn-parquet | rbn-openings | rbn-signal | rbn-places | rbn-observed | rbn-sql | rbn-locate."""
 
 import argparse
+from collections import Counter
+from dataclasses import replace
 import csv
 import os
 import sys
@@ -19,6 +21,7 @@ from . import batch
 from . import logs as contest_logs
 from . import observed as observations
 from . import places
+from . import zonepoints
 from . import rbn
 from . import sunspots
 from .locator import locator_to_latlon
@@ -108,9 +111,9 @@ def cmd_generate(args):
         system = SystemParams(power_kw=args.power, noise_dbw=noise, min_angle=args.min_angle, req_snr=snr)
         for dest in dests:
             code, stem = dest.code, f"{args.name}-{dest.file_code}"
-            points = dest.points(args.spread)
+            points = dest.weighted_points(args.spread)
             records, elapsed = [], 0.0
-            for n, point in enumerate(points, 1):
+            for n, (point, share) in enumerate(points, 1):
                 deck = build_deck(origin, point, label_tx=args.name, label_rx=f"{code} {n}", system=system,
                                   method=args.method)
                 if args.deck_only:
@@ -119,7 +122,8 @@ def cmd_generate(args):
                     print(f"wrote {path}")
                     continue
                 text, seconds = run_voacapl(deck, Path(args.itshfbc), args.voacapl)
-                records += parse_voacap(text)  # every point pooled: each open mode counts the same
+                found = parse_voacap(text)     # every point pooled: each open mode counts what its point weighs
+                records += found if share == 1.0 else [replace(r, weight=share) for r in found]
                 elapsed += seconds
             if args.deck_only:
                 continue
@@ -507,6 +511,21 @@ def cmd_rbn_openings(args):
         rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
         print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB", flush=True)
     print(f"{time.perf_counter() - started:.0f} s")
+
+
+def cmd_zone_points(args):
+    for path, hint in ((args.stations, "prngen rbn-places writes it"), (args.places, "the table of station places"),
+                       (args.cty, "https://www.country-files.com/cty/cty.dat")):
+        if not Path(path).is_file():
+            sys.exit(f"no {path}: {hint}")
+    try:
+        rows = zonepoints.build(args.stations, args.places, args.cty, args.groups, args.least)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    zonepoints.save(rows, args.out)
+    zones = Counter(row["destination"] for row in rows)
+    print(f"{args.out}: {len(rows)} points for {len(zones)} zones; "
+          + ", ".join(f"{n} with {k}" for k, n in sorted(Counter(zones.values()).items())))
 
 
 def cmd_observed_check(args):
@@ -1000,6 +1019,16 @@ def main(argv=None):
     rp.add_argument("--khz", type=float, default=0.3, help="as in rbn-openings")
     rp.add_argument("--fresh", action="store_true", help="redo the months already summarised")
     rp.set_defaults(func=cmd_rbn_places)
+
+    zp = sub.add_parser("zone-points", help="place up to four weighed points in each zone that is one destination")
+    zp.add_argument("--stations", default="out/rbn-place-stations.csv", help="from rbn-places")
+    zp.add_argument("--places", default="out/station-places.csv", help="the points of the regions")
+    zp.add_argument("--cty", default="out/cty.dat", help="a country file in the cty.dat format (country-files.com)")
+    zp.add_argument("--groups", type=int, default=zonepoints.GROUPS)
+    zp.add_argument("--least", type=float, default=zonepoints.LEAST,
+                    help="drop a group with less than this share of the stations of its zone")
+    zp.add_argument("--out", default=str(zonepoints.ZONE_POINTS))
+    zp.set_defaults(func=cmd_zone_points)
 
     oc = sub.add_parser("observed-check", help="try the 80 m rule by place on saved records, for several radii and minimums of days")
     oc.add_argument("--squares", nargs="+", required=True)

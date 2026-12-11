@@ -8,7 +8,7 @@ from .parse import Record
 
 _COLUMNS = [f.name for f in fields(Record)]
 _TYPES = {"month": int, "ssn": float, "hour": int, "freq": float, "mode": str,
-          "tangle": float, "rel": float, "snr": float, "mode_prob": float}
+          "tangle": float, "rel": float, "snr": float, "mode_prob": float, "weight": float}
 
 
 def write_records(path, records) -> None:

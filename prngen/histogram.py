@@ -18,6 +18,8 @@ def build_histogram(records, *, bands=BANDS, weight="count", min_rel=0.0, ssn_we
     A record is one mode at one (month, SSN, hour): with Method 25 there are several per hour.
     weight "count": every record with REL above min_rel counts once.
     weight "rel":   it counts REL instead (a mode open 20 % of the days counts 0.2).
+    Either way it is multiplied by the weight of the record, which is that of the point it was computed for when
+    a destination stands on several points of unequal weight (1 otherwise).
     ssn_weights {ssn: factor} multiplies the weight of every record of that sunspot level (default 1; 0 drops it).
     Marker n covers n.00 to n.99 degrees, as in OH6BG's Elevation-Angle Analyzer, so angles below ANGLE_MIN
     belong to no marker and are left out. Percentages are normalised over ANGLE_MIN..ANGLE_MAX, 1 to 90 degrees,
@@ -68,7 +70,7 @@ def build_histogram(records, *, bands=BANDS, weight="count", min_rel=0.0, ssn_we
                 continue
         else:
             stats[band]["open"] += 1
-        w = 1.0 if weight == "count" or extra else r.rel
+        w = (1.0 if weight == "count" or extra else r.rel) * r.weight
         if ssn_weights:
             w *= ssn_weights.get(r.ssn, 1.0)
             if w <= 0:

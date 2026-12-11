@@ -425,10 +425,12 @@ class CliTest(unittest.TestCase):
             self.assertEqual(len(list((folder / "decks").glob("LU-EU-*.dat"))), 10)
             main(["generate", "--name", "LU", "--locator", "GF05", "--dest", "Z14", "--dest", "us-al", "--spread",
                   "--deck-only", "--out", str(folder / "decks")])
-            self.assertTrue((folder / "decks" / "LU-Z14.dat").is_file())
+            many = len(destinations.load_destinations()["Z14"].points())
+            self.assertTrue((folder / "decks" / ("LU-Z14.dat" if many == 1 else "LU-Z14-1.dat")).is_file())
             self.assertTrue((folder / "decks" / "LU-US_AL.dat").is_file())  # no dash inside the code in a file name
             main(["generate", "--name", "LU", "--locator", "GF05", "--deck-only", "--out", str(folder / "every")])
-            self.assertEqual(len(list((folder / "every").glob("LU-*.dat"))), 146)
+            every = sum(len(d.points(spread=False)) for d in destinations.load_destinations().values())
+            self.assertEqual(len(list((folder / "every").glob("LU-*.dat"))), every)   # a zone has several points
             with self.assertRaises(SystemExit):
                 main(["generate", "--name", "LU", "--locator", "GF05", "--dest", "XX", "--deck-only",
                       "--out", str(folder / "decks")])
@@ -901,12 +903,69 @@ class DestinationsTest(unittest.TestCase):
             self.assertIn(row["kind"], ("zone", "state", "region"))
 
 
+    def test_points_of_a_zone(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "zone-points.csv"
+            path.write_text("destination,point,lat,lon,weight,stations,countries\n"
+                            "Z14,1,50.8,8.8,0.6,60,DL PA\nZ14,2,53.2,-2.4,0.2,20,G\nZ25,1,36.0,138.4,5,9,JA\n"
+                            "US-AL,1,33.0,-86.0,1,1,K\n")
+            listed = destinations.load_destinations(zone_points=path)
+            self.assertEqual(listed["Z14"].points(spread=False), ((50.8, 8.8), (53.2, -2.4)))
+            self.assertEqual([round(w, 6) for _, w in listed["Z14"].weighted_points(False)], [0.75, 0.25])
+            self.assertEqual(listed["Z14"].point, (49.0, 5.0))          # stations are still assigned by this one
+            self.assertEqual(listed["Z25"].weighted_points(), (((36.0, 138.4), 1.0),))
+            self.assertEqual(listed["US-AL"].points(), (listed["US-AL"].point,))   # not a zone row: ignored
+            self.assertEqual(listed["Z15"].points(), (listed["Z15"].point,))
+            path.write_text("destination,point,lat,lon,weight,stations,countries\nZ14,1,99,8.8,1,1,DL\n")
+            with self.assertRaises(ValueError):
+                destinations.load_destinations(zone_points=path)
+
+    def test_records_weigh_what_their_point_weighs(self):
+        from dataclasses import replace
+        make = lambda angle, weight: Record(1, 5.0, 0, 3.6, "1F2", angle, 1.0, 10.0, weight=weight)
+        hist, stats = build_histogram([make(5.0, 0.75), make(5.5, 0.75), make(20.0, 0.25)])
+        self.assertAlmostEqual(hist["80m"][5], 100 * 1.5 / 1.75)
+        self.assertAlmostEqual(stats["80m"]["modes"], 1.75)
+        self.assertEqual(stats["80m"]["open"], 3)
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            write_records(Path(folder) / "r.csv.gz", [make(5.0, 0.75)])
+            self.assertEqual(read_records(Path(folder) / "r.csv.gz"), [make(5.0, 0.75)])
+
+    def test_grouping_the_candidates_of_a_zone(self):
+        from prngen import zonepoints
+        near = {"C:DL": ((51.0, 10.0), 60), "C:PA": ((52.3, 5.5), 20), "C:G": ((52.8, -1.5), 30),
+                "C:EA": ((40.4, -3.6), 9), "C:ZB": ((36.1, -5.4), 1), "C:SM": ((61.0, 15.0), 4)}
+        four = zonepoints.cluster(near, groups=4, least=0.05)
+        self.assertEqual([names for _, _, names in four], [["C:DL", "C:PA"], ["C:G"], ["C:EA", "C:ZB"]])  # Sweden: 3 %
+        self.assertEqual([weight for weight, _, _ in four], [80, 30, 10])
+        self.assertAlmostEqual(four[0][1][0], 51.3, delta=0.2)
+        self.assertEqual(zonepoints.cluster(near, groups=4, least=0.05), four)       # the same every time
+        self.assertEqual(len(zonepoints.cluster(near, groups=2, least=0.0)), 2)
+        self.assertEqual(zonepoints.cluster({}), [])
+        one = zonepoints.cluster({"C:KL": ((61.4, -148.9), 255)})
+        self.assertEqual([(w, names) for w, _, names in one], [(255, ["C:KL"])])
+
+    def test_country_file(self):
+        import tempfile
+        from prngen import zonepoints
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cty.dat"
+            path.write_text("Kenya:                    37:  48:  AF:    0.32:   -38.15:    -3.0:  5Z:\n    5Y,5Z;\n"
+                            "Shetland Islands:         14:  27:  EU:   60.50:     1.50:     0.0:  *GM/s:\n    =GM0ZZZ;\n"
+                            "not a line of the file\n")
+            self.assertEqual(zonepoints.load_cty(path), {"5Z": (37, 0.32, 38.15), "GM/S": (14, 60.5, -1.5)})
+
     def test_loading_and_resolving(self):
         listed = destinations.load_destinations()
         self.assertEqual(len(listed), 146)
         self.assertEqual(listed["Z25"].point, (35.7, 139.7))
         self.assertEqual((listed["US-AL"].cq_zone, listed["US-AL"].kind, listed["US-AL"].file_code), (4, "state", "US_AL"))
-        self.assertEqual(listed["Z25"].points(), ((35.7, 139.7),))
+        plain = destinations.load_destinations(zone_points=False)
+        self.assertEqual((plain["Z25"].points(), plain["Z25"].weighted_points()),
+                         (((35.7, 139.7),), (((35.7, 139.7), 1.0),)))
+        self.assertEqual(listed["US-AL"].weighted_points(), ((listed["US-AL"].point, 1.0),))
         self.assertEqual(listed["LU-ANT-NORTH"].file_code, "LU_ANT_NORTH")
         self.assertEqual(sum(d.kind == "zone" for d in listed.values()), 34)
         self.assertEqual(destinations.resolve(), list(listed.values()))
@@ -984,14 +1043,17 @@ class BatchTest(unittest.TestCase):
         self.assertIn("IO/IO91-JA.PRN", files)
         self.assertIn("IO/IO91-US_AL.PRN", files)
         self.assertIn("GF05 to EU (10 points)", title)
-        self.assertIn("GF05 to Z14, Western Europe (Lorraine) (1 point)", zone.splitlines()[0])
+        self.assertIn("GF05 to Z14, Western Europe (Lorraine) (", zone.splitlines()[0])
         self.assertEqual(list(hist), ["80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m"])
         london = next(r for r in rows if r["square"] == "IO91" and r["code"] == "EU")
         self.assertEqual((london["points"], london["skipped"], london["failed"]), (9, 1, 0))  # London is in IO91
-        # the stand-in gives every point the same output, so ten points are ten times the modes of one
+        # the stand-in gives every point the same output, so ten points are ten times the modes of one; the
+        # points of a zone weigh 1 between them, so a zone has the modes of one point however many it stands on
         ten, one = parse_modes(text), parse_modes(zone)
         self.assertEqual(ten, {band: 10 * n for band, n in one.items()})
-        self.assertEqual(next(r for r in rows if r["square"] == "GF05" and r["code"] == "Z14")["modes"], one)
+        counted = next(r for r in rows if r["square"] == "GF05" and r["code"] == "Z14")["modes"]
+        for band, n in one.items():
+            self.assertAlmostEqual(counted[band], n, places=6)
         # Buenos Aires seen from GF05 is closer than a sky-wave path: the file exists and is empty
         near = next(r for r in rows if r["square"] == "GF05" and r["code"] == "LU-BUE")
         self.assertEqual((near["points"], near["skipped"], set(parse_modes(home).values())), (0, 1, {0}))

@@ -25,6 +25,7 @@ class Record:
     rel: float       # reliability, 0 to 1
     snr: float       # median SNR, dB/Hz
     mode_prob: float = 1.0   # probability that the ionosphere supports the mode (Method 25 only)
+    weight: float = 1.0      # what the point it was computed for weighs among the points of its destination
 
 
 def _cells(line: str) -> list[str]:

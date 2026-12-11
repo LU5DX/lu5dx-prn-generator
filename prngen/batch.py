@@ -2,6 +2,7 @@
 
 import csv
 import math
+from dataclasses import replace
 import os
 import shutil
 import time
@@ -64,11 +65,11 @@ def one_destination(task):
     square, dest, snr, weight, binary, observed, window = task
     code = dest.code
     origin = locator_to_latlon(square)
-    points = dest.points()
+    points = dest.weighted_points()
     system = SystemParams(req_snr=snr)
     records, used, failed, skipped = [], 0, 0, 0
     started = time.perf_counter()
-    for n, point in enumerate(points, 1):
+    for n, (point, share) in enumerate(points, 1):
         if distance_km(origin, point) < MIN_DISTANCE_KM:
             skipped += 1
             continue
@@ -80,7 +81,7 @@ def one_destination(task):
             failed += 1
             continue
         if found:
-            records += found
+            records += found if share == 1.0 else [replace(r, weight=share) for r in found]
             used += 1
         else:
             failed += 1

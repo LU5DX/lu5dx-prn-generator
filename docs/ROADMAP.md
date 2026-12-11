@@ -183,6 +183,34 @@ or European Russia. The destinations are now the 40 CQ zones, with the large one
 - A zone has a row of its own only when its regions leave part of it uncovered, and the row then stands for the
   rest. Zones 3, 4, 5, 11, 12 and 13 have none. "All of a zone" is the sum of the rows with that zone.
 
+### Several points for a zone (2026-12-11)
+
+A zone that is one destination stood on one point. Each of the 34 now has up to four, placed where its stations
+are and weighed by how many there are (`data/zone-points.csv`, written by `prngen zone-points`): 110 points in
+all, 17 zones with four, 11 with three, 3 with two and 3 with one.
+
+- Candidates: the countries of the zone, each at the point the country file gives it (cty.dat, by AD1C,
+  https://www.country-files.com), and the regions of the countries that have rules by callsign, each at its own
+  point. A region counts for a zone only when the destination nearest to it is the row of that zone; one with a
+  destination of its own (Melbourne, which is VK3) belongs there.
+- Weight: the different stations of each candidate left by the pass over the archive of 80 m and 160 m, after
+  the confirmation by two skimmers and the test for wrong copies. No minimum of days: a one-day operation counts.
+- Zone of a country: `data/prefix-zones.csv`; where a country is not there, the zone of the country file. The
+  two agree for every country with 5 callsigns or more in the logs, save three that span several zones.
+- The candidates are gathered into at most four groups by nearness; the point of a group is the weighed centre
+  of its candidates; a group with less than 5 % of the stations of the zone is dropped.
+- Why the country file and not where the located stations are: a callbook gives the address of the operator,
+  which for a place put on the air by visitors is somewhere else altogether.
+- Zone 14, for example: 50.8 N 8.8 E (Germany, the Netherlands, Belgium, Switzerland) 45 %, 53.2 N 2.4 W
+  (Britain and Ireland) 22 %, 43.6 N 0.7 W (France, Spain, Portugal) 20 %, 58.8 N 13.0 E (Sweden, Norway,
+  Denmark) 13 %. Until now, one point in Lorraine.
+- In the file a mode counts what its point weighs, and the weights of a zone add up to 1, so `Modes` stays
+  comparable with a destination of one point. The point of the row in `data/destinations.csv` stays as the one a
+  station or a skimmer is assigned by.
+- A square now takes 221 points instead of 145, about half as long again to compute.
+- Known weakness: the weights are stations of 80 m and 160 m only, and in zones 31, 34, 36 and 37 they are bent
+  by wrong copies (see "Known rough edges"). Antarctica is left out: the country file has one point for it.
+
 ### In the generator (2026-12-10)
 
 `generate` and `generate-batch` take their destinations from `data/destinations.csv` (`prngen/destinations.py`);
@@ -320,7 +348,7 @@ Still to do:
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
 5. The destinations: decided, and in the generator since 2026-12-10, with the number of modes kept with each
-   band (see above). To do: several points for the zones that stand on one.
+   band (see above). Several points for the zones that stood on one: done 2026-12-11.
 6. Then, and only then: every 4-character square with land, the compact file format,
    publication, and loading by locator in the Terrain Analyzer.
 

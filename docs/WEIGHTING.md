@@ -12,7 +12,7 @@ The table reflects the first runs of 2026-12-08 (see "What the first runs showed
 |---|---|---|
 | Model | VOACAP Method 25 (every mode), short path, CCIR coefficients | `deck.py` |
 | Antennas | Isotropic (`default/isotrope`, 0 dBi) at both ends | `deck.py` |
-| Destination | The list in `data/destinations.csv`, one point each. The seven regions of the first runs by code: one point, or several with `--spread` (`REGION_POINTS`) | `destinations.py`, `bands.py` |
+| Destination | The list in `data/destinations.csv`, one point each; a zone that is one destination, up to four weighed points (`data/zone-points.csv`), each mode counting what its point weighs. The seven regions of the first runs by code: one point, or several with `--spread` (`REGION_POINTS`) | `destinations.py`, `zonepoints.py`, `bands.py` |
 | Frequencies | HFTA: 3.6, 7.1, 10.1, 14.1, 18.1, 21.2, 24.9, 28.4 MHz | `bands.py` |
 | Time | 12 months x 24 UTC hours x SSN 5, 25, 50, 75, 100, 150 (1728 hours per band) | `bands.py` |
 | Power | 1.5 kW | `SystemParams` |
