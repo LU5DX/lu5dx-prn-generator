@@ -21,6 +21,14 @@ on:
         description: "Required SNR, dB/Hz"
         required: true
         default: "10"
+      dest:
+        description: "Only these destinations, separated by spaces (empty = all of them)"
+        required: false
+        default: ""
+      full:
+        description: "Type yes to run every square with land (needed when squares and limit are empty)"
+        required: false
+        default: ""
 
 jobs:
   plan:
@@ -66,10 +74,14 @@ jobs:
           LIMIT: ${{ inputs.limit }}
           SQUARES: ${{ inputs.squares }}
           SNR: ${{ inputs.snr }}
+          DEST: ${{ inputs.dest }}
+          FULL: ${{ inputs.full }}
         run: |
-          args=(--chunk "$CHUNK" --chunks "$CHUNKS" --snr "$SNR" --workers "$(nproc)")
+          args=(--chunk "$CHUNK" --chunks "$CHUNKS" --snr "$SNR" --workers "$(nproc)" --observed-places)
           if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
           if [ -n "$SQUARES" ]; then args+=(--squares $SQUARES); fi
+          if [ -n "$DEST" ]; then args+=(--dest $DEST); fi
+          if [ "$FULL" = "yes" ]; then args+=(--full); fi
           python3 -m prngen.cli generate-batch "${args[@]}" | tee batch-log.txt
           {
             echo '```'
