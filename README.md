@@ -28,19 +28,30 @@ la herramienta no puede distribuir. Este proyecto genera estadística propia.
 - **Cuándo abre cada banda se contrasta con la realidad**: los logs públicos del CQ WW y del CQ WPX, contados por
   banda, hora UTC y zona CQ. Solo se guardan conteos, ningún indicativo.
 - **Y con la Reverse Beacon Network**: los 2.380 millones de spots de CW y RTTY publicados desde febrero de 2009,
-  todos los días del año, en disco como Parquet y consultables con SQL ([docs/RBN.md](docs/RBN.md)). Hasta ahora
-  se usó para comprobar aperturas puntuales; integrarla al cálculo de la estadística es el paso que sigue.
+  todos los días del año, en disco como Parquet y consultables con SQL ([docs/RBN.md](docs/RBN.md)). Antes de
+  usarlos se descartan las copias erróneas de indicativos, se ubica cada skimmer por su locator y se separa la
+  señal real del fondo de copias falsas. En 80 m lo observado completa lo que el modelo no abre.
+- **Los destinos son las 40 zonas CQ**, con las grandes divididas (Estados Unidos por estado, Sudamérica en
+  detalle): 146 en total, en [data/destinations.csv](data/destinations.csv).
 
-### Qué se sabe hasta ahora (2026-12-08, origen GF05)
+### Qué se sabe hasta ahora (2026-12-10)
 
 - De 40 a 10 m, el criterio de banda abierta del modelo coincide con el 98 al 100 % de 1,77 millones de QSO reales
-  hacia Norteamérica, Europa, Japón y África.
-- En bandas bajas a larga distancia el modelo falla: nunca abre 80 m hacia Japón, donde los logs muestran más de
-  2.000 QSO, y no calcula 160 m.
-- Los archivos LU de N6BV no traen 80 ni 40 m hacia Japón. Sirven como control en las bandas altas, no como
-  referencia en las bajas.
-- Contra N6BV, con una antena de prueba: dentro de 0,5 a 1 dB de 17 a 10 m; 40 m queda 1 a 2 dB por debajo hacia
-  todos los destinos.
+  desde GF05 hacia Norteamérica, Europa, Japón y África.
+- En 80 m, comparado con la RBN desde seis orígenes, el modelo acierta hasta unos 10.000 km (91 a 100 % de lo
+  observado) y falla más allá de 13.000 km entre hemisferios: nunca abre de Buenos Aires a Japón, ni de Europa a
+  Oceanía a la hora en que se escucha.
+- Regla para 80 m: un mes y hora cuenta como abierto si lo abre el modelo o si la RBN muestra señal. Las horas que
+  vienen solo de lo observado quedan marcadas como de menor confianza.
+- 160 m no lleva columna de ángulos: VOACAP no llega y nada observado dice con qué ángulo llegan las señales. Se
+  puede dar cuándo abre la banda hacia cada destino.
+- La actividad geomagnética corta a la mitad o más los caminos de alta latitud en 80 m y no toca los de latitudes
+  medias y bajas. Decide los días, no las horas.
+- Los archivos LU de N6BV no traen 80 ni 40 m hacia Japón. Sirven como control, no como referencia en las bandas
+  bajas. Contra N6BV, con una antena de prueba: dentro de 0,5 a 1 dB de 17 a 10 m; 40 m queda 1 a 2 dB por debajo;
+  80 m hacia Europa, a 0,2 dB.
+- Los archivos generados hasta ahora (9.631 rectángulos, siete destinos) son la versión 0, provisoria y sin
+  publicar. Los definitivos salen de una corrida con los destinos nuevos y la regla de 80 m.
 
 El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparación con N6BV),
 [docs/LOGS.md](docs/LOGS.md) (logs de concursos), [docs/RBN.md](docs/RBN.md) (Reverse Beacon Network) y
@@ -98,19 +109,30 @@ which the tool cannot ship. This project generates its own.
 - **When each band opens is checked against reality**: the public logs of CQ WW and CQ WPX, counted by band, UTC
   hour and CQ zone. Only counts are kept, no callsign.
 - **And against the Reverse Beacon Network**: the 2.38 billion CW and RTTY spots published since February 2009,
-  every day of the year, on disk as Parquet and queried with SQL ([docs/RBN.md](docs/RBN.md)). So far it has been
-  used to check particular openings; bringing it into the statistics themselves is the next step.
+  every day of the year, on disk as Parquet and queried with SQL ([docs/RBN.md](docs/RBN.md)). Before they are
+  used, wrongly copied callsigns are dropped, each skimmer is placed by its locator, and real signal is told apart
+  from the background of wrong copies. On 80 m the observations fill in what the model does not open.
+- **The destinations are the 40 CQ zones**, with the large ones divided (the United States by state, South
+  America in detail): 146 in all, in [data/destinations.csv](data/destinations.csv).
 
-### What is known so far (2026-12-08, origin GF05)
+### What is known so far (2026-12-10)
 
-- From 40 m to 10 m, the model's open-band criterion agrees with 98 to 100 % of 1.77 million real QSOs towards
-  North America, Europe, Japan and Africa.
-- On the low bands over long paths the model fails: it never opens 80 m towards Japan, where the logs show more than
-  2,000 QSOs, and it cannot compute 160 m.
-- N6BV's LU files have no 80 m and no 40 m towards Japan. They are a check on the high bands, not a reference on the
-  low ones.
-- Against N6BV, with a yardstick antenna: within 0.5 to 1 dB from 17 m to 10 m; 40 m comes out 1 to 2 dB lower
-  towards every destination.
+- From 40 m to 10 m, the model's criterion for an open band matches 98 to 100 % of 1.77 million real QSOs from
+  GF05 towards North America, Europe, Japan and Africa.
+- On 80 m, against RBN from six origins, the model is right up to about 10,000 km (91 to 100 % of what is
+  observed) and fails beyond 13,000 km between hemispheres: it never opens Buenos Aires to Japan, nor Europe to
+  Oceania at the hour it is heard.
+- Rule for 80 m: a month and hour counts as open when the model opens it or when RBN shows signal. The hours that
+  come only from observation are marked as of lower confidence.
+- 160 m has no column of angles: VOACAP does not reach it and nothing observed says at what angle the signals
+  arrive. What can be given is when the band opens towards each destination.
+- Geomagnetic activity cuts the high-latitude paths on 80 m by half or more and leaves those at middle and low
+  latitudes untouched. It decides the days, not the hours.
+- N6BV's LU files have no 80 m or 40 m towards Japan. They are a check, not a reference on the low bands. Against
+  N6BV, with a test antenna: within 0.5 to 1 dB from 17 m to 10 m; 40 m comes out 1 to 2 dB lower; 80 m towards
+  Europe, within 0.2 dB.
+- The files generated so far (9,631 squares, seven destinations) are version 0, provisional and not published.
+  The final ones come from a run with the new destinations and the rule for 80 m.
 
 Details: [docs/WEIGHTING.md](docs/WEIGHTING.md) (method and comparison with N6BV), [docs/LOGS.md](docs/LOGS.md)
 (contest logs), [docs/RBN.md](docs/RBN.md) (Reverse Beacon Network) and [docs/ROADMAP.md](docs/ROADMAP.md)

@@ -5,7 +5,7 @@ The RBN publishes one zipped CSV of spots per day since 21 February 2009 at
 from the RBN are freely available for study and analysis"; in return they ask that ideas and results be shared with
 the RBN community. Pending: write to them when there is something to show.
 
-## What is on disk (2026-12-09)
+## What is on disk (2026-12-10)
 
 | Step | Command | Result | Time |
 |---|---|---|---|
@@ -13,6 +13,8 @@ the RBN community. Pending: write to them when there is something to show.
 | Convert | `prngen rbn-parquet` (needs `pip install duckdb`) | 215 monthly Parquet files, 19.3 GB, in `out/rbn-parquet/year=<year>/` | 2 h 11 min |
 | Query | `prngen rbn-sql "SELECT ... FROM rbn"` | 2,380,810,850 spots | 12 to 14 s for a full scan |
 | Summarise | `prngen rbn-openings` | Three tables, 2,317,315,795 counted spots: `out/rbn-openings.parquet` (43,321,464 rows, 115 MB), `out/rbn-openings-grid.parquet` (94,234,903 rows, 220 MB), `out/rbn-daily.parquet` (107,654,708 rows, 318 MB) | 76 min |
+| Signal | `prngen rbn-signal` | `out/rbn-signal.parquet`: 10,725,234 months and hours, by country of both ends | 16 s |
+| Skimmers | `prngen rbn-locate` | `out/skimmer-grids.csv`: locator of the skimmers behind 98 % of the spots | 10 min, with HamQTH |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so
 the local copy is for speed and to avoid asking the RBN server for the same files again.
@@ -651,20 +653,22 @@ ordinary days, as many on weekdays as at weekends for the sunrise opening. So th
 weaker than the middle of the night, and not an effect of contests. The higher angles of those hours fit a little
 absorption left in the D layer.
 
-## What has to be handled before using it
+## What is still to be handled
 
-- About 70 of the 391 spots on 80 m fall between 12 and 22 UTC. They are not all errors: from 19 to 22 UTC the
-  long path is open at sunset here and sunrise in Japan, and I have been decoded in Japan on 40 m in mid-afternoon
-  local time. So the hour cannot be the test. Short path and long path have to be told apart, since
-  the arrival angles differ, and wrongly decoded callsigns need a rule based on evidence (the same station heard by
-  more than one skimmer, or more than once), not on what looks plausible. The 13 spots on 160 m have to be looked
-  at one by one.
+- Done since this section was first written: wrongly copied callsigns ("Wrong copies"), what is left of them
+  ("Signal"), and the place of each skimmer ("Where the skimmers are").
+- Short path and long path are not told apart. From 19 to 22 UTC the long way round is open towards Japan at
+  sunset here and sunrise there, and New Zealand is heard in Europe that way at 04 to 08 UTC; the arrival angles
+  differ, and the model computes the short way only.
 - SNR is not comparable across skimmers and is sometimes plainly wrong: median SNR of 37 and 44 dB for September
   and October on 80 m; values of -1 and 173 dB in the 2009 files. The likely cause: the receiver measured against
   a noise floor that had dropped for some reason, so every spot of that skimmer that day is suspect, not only the
   absurd ones. Rule to build: judge each skimmer per day from its own SNR distribution and from what neighbouring
-  skimmers report for the same station at the same minute; do not filter single spots by range.
-- One direction only: a spot needs a station here calling CQ on CW and a skimmer there. Few Argentine stations do
-  that on 80 m and 160 m, so the counts are a floor.
-- The archive says where each end is only by prefix and continent. Skimmer locators are published by RBN (node
-  list); those of the stations heard are not.
+  skimmers report for the same station at the same minute; do not filter single spots by range. Nothing so far
+  uses the SNR.
+- A spot needs a station calling CQ on CW at one end and a skimmer at the other. Few Argentine stations do that on
+  80 m and 160 m and there are few skimmers outside Europe and North America, so the counts are a floor.
+- The stations heard are placed by their country only. For a large country as origin that is worked around by
+  taking the path the other way, with the skimmer at that end.
+- Months of contests weigh more than the rest, and the network grew over the years: to correct before a count is
+  read as "how often".

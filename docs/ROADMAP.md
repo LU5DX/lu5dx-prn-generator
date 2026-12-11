@@ -15,7 +15,9 @@ in GitHub Actions.
 - That table was rebuilt on 2026-12-10 with a test for wrongly copied callsigns in front of the two-skimmer rule:
   the rule alone let through European callsigns that land on Argentine prefixes ([RBN.md](RBN.md)).
 - The low-band rule (step 3) has its first measurements for 80 m: the gap against VOACAP by destination, the
-  structure by month and solar activity, and where the sun is when the band opens. No code for the rule yet.
+  structure by month and solar activity, where the sun is when the band opens, the effect of geomagnetic
+  activity, and the model against the archive from six origins. The rule is decided; it is not in the
+  generator yet.
 - Angles for the hours that come only from observation: the modes close to the best of the hour, 5 to 8 dB on
   the paths where the model is on the edge ([WEIGHTING.md](WEIGHTING.md)); the 80 m column towards Europe moves
   1.5 to 2.5 dB with it. Lower confidence on the paths the model cannot reach.
@@ -32,12 +34,12 @@ in GitHub Actions.
   signals arrive. It matters little for what the files are for: stations on 160 m use verticals, which radiate
   low whatever is done, and nobody chooses the height of a horizontal antenna a wavelength or two up on that
   band. What can be given, from the archive alone, is when the band opens towards each destination.
-
 - VOACAP runs in GitHub Actions (`.github/workflows/generate.yml`), not on my PC. WSL is an alternative only.
 - Method 25, every mode. Method 30 beyond 10,000 km uses the long-path model and reports a fixed set of angles;
   Method 22 keeps only the most reliable mode, always the lowest angle.
 - Angles below 1 degree are left out, as OH6BG's analyzer does. 160 m is out of VOACAP's range (2 to 30 MHz).
-- Several points per destination region (`--spread`). The lists in `prngen/bands.py` are provisional and ours.
+- Several points per destination region (`--spread`). The seven regions of `prngen/bands.py` are what the runs
+  so far used; the destinations to come are those of `data/destinations.csv` (see "Destinations").
 - N6BV's files are a sanity check, not the truth. On the low bands they have holes that real QSOs contradict.
 - Real openings decide when a band is open where the model fails. Only counts are stored, never callsigns or logs.
 - Open project, open data. Nothing is published until the method is settled.
@@ -275,9 +277,10 @@ Plan agreed in outline:
 Done on 2026-12-09: the whole archive is on that PC as Parquet, 2.38 thousand million spots, and a full scan
 takes 12 to 14 seconds. Details and first results in [RBN.md](RBN.md).
 
-Open questions for that design: the key for each end (CQ zone is too coarse to tell Ushuaia from Buenos Aires; the
-locator of the skimmers is published by RBN, that of the spotted stations is not), the prefix table (the short one
-in `logs.py` is a stop-gap; a full country file is needed), and how far "worldwide" goes in the first version.
+Since then (2026-12-10) the skimmers have a locator and the summaries exist by country, by locator of the skimmer
+and by day ([RBN.md](RBN.md)). Still open: the stations heard are placed by country only; the prefix table (the
+short one in `logs.py` is a stop-gap; a full country file is needed, also to give each station its CQ zone); and
+how a square with no observations of its own takes them from its surroundings.
 
 ## Known rough edges
 
