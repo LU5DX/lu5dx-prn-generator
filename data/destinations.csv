@@ -87,8 +87,8 @@ LU-COR,"Argentina, Cordoba",13,-31.4,-64.2,region
 LU-BUE,"Argentina, Buenos Aires",13,-34.6,-58.4,region
 LU-SCZ,"Argentina, centre of Santa Cruz",13,-48.8,-70.2,region
 LU-TDF,"Argentina, Tierra del Fuego",13,-54.3,-67.7,region
-LU-ANN,"Argentine Antarctica, north (Marambio)",13,-64.2,-56.6,region
-LU-ANS,"Argentine Antarctica, south (Belgrano II)",13,-77.9,-34.6,region
+LU-ANT-NORTH,"Argentine Antarctica, north (Marambio)",13,-64.2,-56.6,region
+LU-ANT-SOUTH,"Argentine Antarctica, south (Belgrano II)",13,-77.9,-34.6,region
 CX,"Uruguay, centre (Durazno)",13,-33.4,-56.5,region
 PY1,"Brazil, PY1 (Rio de Janeiro)",11,-22.9,-43.2,region
 PY2,"Brazil, PY2 (Sao Paulo)",11,-23.5,-46.6,region
@@ -141,7 +141,7 @@ VK4,"Australia, Queensland (Brisbane)",30,-27.5,153,region
 VK5,"Australia, South Australia (Adelaide)",30,-34.9,138.6,region
 VK7,"Australia, Tasmania (Hobart)",30,-42.9,147.3,region
 VK8,"Australia, Northern Territory (Darwin)",29,-12.5,130.8,region
-VU-N,"India, north (Delhi)",22,28.6,77.2,region
-VU-S,"India, south (Bangalore)",22,13,77.6,region
-YB-E,"Indonesia, east (Makassar)",28,-5.1,119.4,region
+VU-NORTH,"India, north (Delhi)",22,28.6,77.2,region
+VU-SOUTH,"India, south (Bangalore)",22,13,77.6,region
+YB-EAST,"Indonesia, east (Makassar)",28,-5.1,119.4,region
 FO,French Polynesia (Tahiti),32,-17.5,-149.6,region

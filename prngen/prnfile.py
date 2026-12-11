@@ -6,13 +6,47 @@ _BAND = re.compile(r"^\d+m?$")
 _SPLIT = re.compile(r"[\s,;]+")
 
 
-def format_prn(title: str, hist: dict) -> str:
+MODES_ROW = "Modes"
+
+
+def _count(value) -> str:
+    return f" {value:6d}" if isinstance(value, int) else f" {value:6.1f}"
+
+
+def format_prn(title: str, hist: dict, modes: dict | None = None) -> str:
+    """modes {band: number} adds a last row, "Modes", with how many modes are behind each column: the weight of
+    the column when several destinations are added into one. The row does not start with a number, so the Terrain
+    Analyzer and any other reader of the format skip it."""
     bands = list(hist)
     angles = sorted({a for column in hist.values() for a in column})
     lines = [title, "Elev" + "".join(f"{b:>7}" for b in bands)]
     for a in angles:
         lines.append(f"{a:4d}" + "".join(f"{hist[b].get(a, 0.0):7.1f}" for b in bands))
+    if modes is not None:
+        cells = "".join(_count(modes.get(b, 0)) for b in bands)
+        # the label is one character wider than the angle column: take it from the first cell when there is room
+        lines.append(MODES_ROW + (cells[1:] if cells[1:2] == " " else cells))
     return "\r\n".join(lines) + "\r\n"
+
+
+def parse_modes(text: str) -> dict | None:
+    """The "Modes" row of a file: {band: number}, or None when the file has none."""
+    bands = []
+    for line in text.splitlines()[1:]:
+        cells = [c for c in _SPLIT.split(line.strip()) if c]
+        if not cells:
+            continue
+        if cells[0].lower().startswith("elev"):
+            bands = [c if c.endswith("m") else c + "m" for c in cells[1:] if _BAND.match(c)]
+        elif cells[0].lower() == MODES_ROW.lower() and bands:
+            try:
+                values = [float(c) for c in cells[1:1 + len(bands)]]
+            except ValueError:
+                return None
+            if len(values) != len(bands) or any(v < 0 for v in values):
+                return None
+            return {band: (int(v) if v == int(v) else v) for band, v in zip(bands, values)}
+    return None
 
 
 def parse_prn(text: str):

@@ -1,4 +1,4 @@
-"""Command line: prngen generate | generate-batch | parse | weigh | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-signal | rbn-sql | rbn-locate."""
+"""Command line: prngen generate | generate-batch | parse | weigh | combine | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-signal | rbn-sql | rbn-locate."""
 
 import argparse
 import csv
@@ -8,17 +8,18 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .bands import BANDS, DESTINATIONS, REGION_POINTS
+from .bands import BANDS
 from .compare import compare
 from .fom import fom_rows
 from .deck import SystemParams, build_deck
-from .histogram import WEIGHTS, build_histogram, mean_angle
+from .destinations import resolve
+from .histogram import WEIGHTS, build_histogram, combine_histograms, mean_angle
 from . import batch
 from . import logs as contest_logs
 from . import rbn
 from .locator import locator_to_latlon
 from .parse import parse_voacap
-from .prnfile import format_prn, parse_prn
+from .prnfile import format_prn, parse_modes, parse_prn
 from .records import read_records, write_records
 from .runner import run_voacapl
 
@@ -32,33 +33,42 @@ def _origin(args):
 
 
 def _summary(hist, stats):
-    print(f"{'band':>5} {'open':>6} {'found':>6} {'mean':>6} {'<1':>6} {'>35':>6}")
+    print(f"{'band':>5} {'open':>6} {'found':>6} {'modes':>7} {'mean':>6} {'<1':>6} {'>35':>6}")
     for band, column in hist.items():
         s = stats[band]
-        print(f"{band:>5} {s['open']:6d} {s['cells']:6d} {mean_angle(column):6.1f} {s['below_min']:5.1f}% {s['above_max']:5.1f}%")
+        print(f"{band:>5} {s['open']:6d} {s['cells']:6d} {s['modes']:7g} {mean_angle(column):6.1f} "
+              f"{s['below_min']:5.1f}% {s['above_max']:5.1f}%")
+
+
+def _modes(stats):
+    return {band: s["modes"] for band, s in stats.items()}
+
+
+def _destinations(args):
+    try:
+        return resolve(args.dest, args.destinations)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
 
 
 def cmd_generate(args):
     origin = _origin(args)
-    dests = args.dest or list(DESTINATIONS)
-    for code in dests:
-        if code not in DESTINATIONS:
-            sys.exit(f"unknown destination {code!r}; known: {', '.join(DESTINATIONS)}")
+    dests = _destinations(args)
     sweep = len(args.snr) * len(args.noise) > 1
     for snr, noise in ((s, n) for s in args.snr for n in args.noise):
         # Several --snr or --noise values: one sub-folder per pair, so that file names stay as the tool expects.
         outdir = Path(args.out) / f"snr_{snr:g}_noise_{noise:g}" if sweep else Path(args.out)
         outdir.mkdir(parents=True, exist_ok=True)
         system = SystemParams(power_kw=args.power, noise_dbw=noise, min_angle=args.min_angle, req_snr=snr)
-        for code in dests:
-            points = REGION_POINTS.get(code, ()) if args.spread else ()
-            points = points or (DESTINATIONS[code],)
+        for dest in dests:
+            code, stem = dest.code, f"{args.name}-{dest.file_code}"
+            points = dest.points(args.spread)
             records, elapsed = [], 0.0
             for n, point in enumerate(points, 1):
                 deck = build_deck(origin, point, label_tx=args.name, label_rx=f"{code} {n}", system=system,
                                   method=args.method)
                 if args.deck_only:
-                    path = outdir / (f"{args.name}-{code}.dat" if len(points) == 1 else f"{args.name}-{code}-{n}.dat")
+                    path = outdir / (f"{stem}.dat" if len(points) == 1 else f"{stem}-{n}.dat")
                     path.write_text(deck, newline="")
                     print(f"wrote {path}")
                     continue
@@ -68,14 +78,14 @@ def cmd_generate(args):
             if args.deck_only:
                 continue
             hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel)
-            title = (f"{args.name} to {code} ({len(points)} point{'s' if len(points) > 1 else ''}) - "
+            title = (f"{args.name} to {batch.prn_label(dest)} ({len(points)} point{'s' if len(points) > 1 else ''}) - "
                      f"VOACAP method {args.method}, weight={args.weight}, SNR {snr:g} dB/Hz, "
                      f"noise -{noise:g} dBW/Hz, lu5dx-prn-generator {__version__}")
             wanted = {round(f, 1) for f in BANDS.values()}
-            write_records(outdir / f"{args.name}-{code}.records.csv.gz",
+            write_records(outdir / f"{stem}.records.csv.gz",
                           [r for r in records if round(r.freq, 1) in wanted])
-            path = outdir / f"{args.name}-{code}.PRN"
-            path.write_text(format_prn(title, hist), newline="")
+            path = outdir / f"{stem}.PRN"
+            path.write_text(format_prn(title, hist, _modes(stats)), newline="")
             print(f"\n{path}  ({len(points)} point{'s' if len(points) > 1 else ''}, {elapsed:.1f} s of VOACAP)")
             _summary(hist, stats)
 
@@ -88,7 +98,7 @@ def cmd_parse(args):
     hist, stats = build_histogram(parse_voacap(text), bands=bands, weight=args.weight, min_rel=args.min_rel)
     _summary(hist, stats)
     if args.prn:
-        Path(args.prn).write_text(format_prn(args.title, hist), newline="")
+        Path(args.prn).write_text(format_prn(args.title, hist, _modes(stats)), newline="")
         print(f"wrote {args.prn}")
 
 
@@ -100,8 +110,37 @@ def cmd_weigh(args):
     path = Path(args.prn)
     path.parent.mkdir(parents=True, exist_ok=True)
     note = " ".join(f"{k:g}={v:g}" for k, v in sorted(weights.items())) or "equal"
-    path.write_text(format_prn(f"{args.title} - weight={args.weight}, SSN weights {note}", hist), newline="")
+    path.write_text(format_prn(f"{args.title} - weight={args.weight}, SSN weights {note}", hist, _modes(stats)),
+                    newline="")
     print(f"wrote {path}")
+
+
+def cmd_combine(args):
+    import glob
+    paths = []
+    for item in args.files:  # the Windows console does not expand wildcards
+        paths += sorted(glob.glob(item)) if any(c in item for c in "*?[") else [item]
+    paths = [Path(p) for p in dict.fromkeys(paths)]
+    if not paths:
+        sys.exit("no file matches")
+    parts, names = [], []
+    for path in paths:
+        text = path.read_text(errors="replace")
+        modes = parse_modes(text)
+        if modes is None:
+            sys.exit(f"{path} has no Modes row: it was written before the number of modes was kept, generate it again")
+        parts.append((parse_prn(text)[1], modes))
+        names.append(path.stem)
+    hist, modes = combine_histograms(parts)
+    print(f"{'band':>5} {'modes':>8} {'mean':>6}   modes per file")
+    for band, column in hist.items():
+        each = " ".join(f"{counts.get(band, 0):g}" for _, counts in parts)
+        print(f"{band:>5} {modes[band]:8g} {mean_angle(column):6.1f}   {each}")
+    title = args.title or f"Sum of {len(paths)} destinations, weighted by modes: {' '.join(names)}"
+    out = Path(args.prn)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(format_prn(title, hist, modes), newline="")
+    print(f"wrote {out}")
 
 
 def _load_counts(path):
@@ -269,6 +308,9 @@ def cmd_rbn_sql(args):
 
 
 def cmd_batch(args):
+    if not args.squares and not args.limit and not args.full:
+        sys.exit("this would generate every square with land towards every destination: name the squares "
+                 "(--squares), set a --limit, or say --full if the whole run is what is meant")
     squares = [s.upper() for s in args.squares] if args.squares else batch.load_squares(args.antarctica)
     squares = batch.chunk_of(squares, args.chunk, args.chunks)
     if args.limit:
@@ -277,23 +319,27 @@ def cmd_batch(args):
     import shutil
     if not (Path(args.itshfbc).expanduser() / "run").is_dir() or not shutil.which(args.voacapl):
         sys.exit(f"voacapl or its folder {args.itshfbc} is missing: every point would fail")
-    print(f"{len(squares)} squares, {len(squares) * len(DESTINATIONS)} destination files, {args.workers} processes")
+    dests = _destinations(args)
+    print(f"{len(squares)} squares, {len(dests)} destinations, {len(squares) * len(dests)} destination files, "
+          f"{args.workers} processes")
     started = time.perf_counter()
 
     def progress(done, total, result):
-        if done % 7 == 0 or result["failed"]:
+        if done % len(dests) == 0 or result["failed"]:
             note = f"  {result['failed']} points failed" if result["failed"] else ""
             print(f"{done}/{total}  {result['square']}-{result['code']}  {result['seconds']:.0f} s{note}", flush=True)
 
-    rows = batch.run(squares, out, workers=args.workers, snr=args.snr, weight=args.weight,
+    rows = batch.run(squares, out, destinations=dests, workers=args.workers, snr=args.snr, weight=args.weight,
                      itshfbc=args.itshfbc, binary=args.voacapl, progress=progress)
     elapsed = time.perf_counter() - started
     with (out / f"summary-{args.chunk}-of-{args.chunks}.csv").open("w", newline="") as handle:
         bands = list(BANDS)
-        handle.write("square,destination,points,failed,skipped,seconds," + ",".join(f"open_{b}" for b in bands) + "\n")
+        handle.write("square,destination,points,failed,skipped,seconds," + ",".join(f"open_{b}" for b in bands)
+                     + "," + ",".join(f"modes_{b}" for b in bands) + "\n")
         for r in sorted(rows, key=lambda r: (r["square"], r["code"])):
             handle.write(f"{r['square']},{r['code']},{r['points']},{r['failed']},{r['skipped']},{r['seconds']:.1f},"
-                         + ",".join(str(r["open"][b]) for b in bands) + "\n")
+                         + ",".join(str(r["open"][b]) for b in bands) + ","
+                         + ",".join(f"{r['modes'][b]:g}" for b in bands) + "\n")
     failed = sum(r["failed"] for r in rows)
     print(f"\n{len(squares)} squares in {elapsed:.0f} s: {elapsed / max(1, len(squares)):.1f} s per square; "
           f"{sum(r['points'] for r in rows)} points used, {failed} failed, {sum(r['skipped'] for r in rows)} skipped")
@@ -481,7 +527,10 @@ def main(argv=None):
     g.add_argument("--locator", help="Maidenhead locator of the origin, 4 or 6 characters")
     g.add_argument("--lat", type=float)
     g.add_argument("--lon", type=float)
-    g.add_argument("--dest", action="append", help="destination code; repeat it, default: all")
+    g.add_argument("--dest", action="append",
+                   help="destination code; repeat it. Default: every destination of the list. The seven regions of "
+                        "the first runs (US EU JA SA AS OC AF) are also known by code")
+    g.add_argument("--destinations", metavar="CSV", help="list of destinations (default: data/destinations.csv)")
     g.add_argument("--out", default="out")
     g.add_argument("--itshfbc", default="~/itshfbc")
     g.add_argument("--voacapl", default="voacapl", help="voacapl binary")
@@ -495,7 +544,7 @@ def main(argv=None):
                    help="VOACAP method: 25 every mode (default), 22 most reliable mode on the short-path model, "
                         "30 smoothed short/long path")
     g.add_argument("--spread", action="store_true",
-                   help="use several points per destination region where defined (bands.REGION_POINTS)")
+                   help="use several points per destination where defined: the seven regions (bands.REGION_POINTS)")
     g.add_argument("--deck-only", action="store_true", help="write the VOACAP input decks and stop")
     weighting(g)
     g.set_defaults(func=cmd_generate)
@@ -516,6 +565,12 @@ def main(argv=None):
     w.add_argument("--title", default="VOACAP elevation-angle statistics")
     weighting(w)
     w.set_defaults(func=cmd_weigh)
+
+    m = sub.add_parser("combine", help="add the .PRN files of several destinations into one, weighted by their modes")
+    m.add_argument("files", nargs="+", help=".PRN files written by generate or generate-batch; wildcards allowed")
+    m.add_argument("--prn", required=True, help="write the sum here")
+    m.add_argument("--title", help="first line of the file (default: the names of the files added)")
+    m.set_defaults(func=cmd_combine)
 
     c = sub.add_parser("compare", help="compare one of our .PRN files with a reference one")
     c.add_argument("ours", help="a .PRN file, or a folder searched for files named like the reference")
@@ -574,6 +629,11 @@ def main(argv=None):
     b.add_argument("--chunk", type=int, default=0, help="which part of the list to do, counting from 0")
     b.add_argument("--chunks", type=int, default=1, help="into how many parts the list is split")
     b.add_argument("--limit", type=int, help="stop after this many squares (for a trial)")
+    b.add_argument("--full", action="store_true",
+                   help="the whole list of squares: required when neither --squares nor --limit is given, so that "
+                        "the full run is never started by leaving the fields empty")
+    b.add_argument("--dest", nargs="+", help="these destinations only (default: every destination of the list)")
+    b.add_argument("--destinations", metavar="CSV", help="list of destinations (default: data/destinations.csv)")
     b.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="VOACAP processes at a time")
     b.add_argument("--snr", type=float, default=10.0, help="required SNR, dB/Hz")
     b.add_argument("--weight", choices=WEIGHTS, default="count")

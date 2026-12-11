@@ -51,7 +51,8 @@ la herramienta no puede distribuir. Este proyecto genera estadística propia.
   bajas. Contra N6BV, con una antena de prueba: dentro de 0,5 a 1 dB de 17 a 10 m; 40 m queda 1 a 2 dB por debajo;
   80 m hacia Europa, a 0,2 dB.
 - Los archivos generados hasta ahora (9.631 rectángulos, siete destinos) son la versión 0, provisoria y sin
-  publicar. Los definitivos salen de una corrida con los destinos nuevos y la regla de 80 m.
+  publicar. Los definitivos salen de una corrida con los destinos nuevos y la regla de 80 m. El generador ya usa
+  los destinos nuevos y guarda con cada banda la cantidad de modos, para poder sumar destinos.
 
 El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparación con N6BV),
 [docs/LOGS.md](docs/LOGS.md) (logs de concursos), [docs/RBN.md](docs/RBN.md) (Reverse Beacon Network) y
@@ -62,10 +63,11 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 
 | Comando | Qué hace |
 |---|---|
-| `generate` | Corre VOACAP para un origen y escribe un `.PRN` por destino, más los registros de todos los modos. `--spread` usa varios puntos por región; `--snr` y `--noise` aceptan varios valores |
-| `generate-batch` | Genera los `.PRN` de muchos cuadrados de 4 caracteres (lista en `data/squares.csv`), con varios procesos de VOACAP a la vez |
+| `generate` | Corre VOACAP para un origen y escribe un `.PRN` por destino, más los registros de todos los modos. Los destinos son los de `data/destinations.csv` (`--dest` elige algunos); `--snr` y `--noise` aceptan varios valores |
+| `generate-batch` | Genera los `.PRN` de muchos cuadrados de 4 caracteres (lista en `data/squares.csv`) hacia los destinos de `data/destinations.csv`, con varios procesos de VOACAP a la vez. La lista entera de cuadrados hay que pedirla con `--full` |
 | `parse` | Arma el histograma desde una salida de VOACAP ya existente |
 | `weigh` | Rearma un `.PRN` desde los registros guardados, con otros pesos por SSN, sin correr VOACAP |
+| `combine` | Suma los `.PRN` de varios destinos en uno solo, pesando cada banda por la cantidad de modos que tiene detrás (la fila `Modes` de cada archivo) |
 | `compare` | Compara `.PRN` nuestros contra otros de referencia: ángulo medio, distancia entre histogramas y, con `--detail`, la diferencia por ángulo |
 | `fom` | Compara la figura de mérito de un dipolo a varias alturas con un archivo y con el otro |
 | `logs` | Cuenta QSO entre zonas CQ en los logs públicos del CQ WW o del CQ WPX; reintenta y retoma |
@@ -79,7 +81,8 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 ### Uso
 
 **Con GitHub Actions (sin instalar nada):** pestaña Actions, "Generate PRN", "Run workflow". Se elige el nombre, el
-locator, los destinos y los argumentos extra (por ejemplo `--spread --snr 10`). Los resultados quedan como artefacto.
+locator, los destinos (códigos de `data/destinations.csv`; vacío = todos) y los argumentos extra (por ejemplo
+`--snr 10`). Los resultados quedan como artefacto.
 
 **En una máquina propia:** Python 3.10 o superior, sin dependencias. `generate` necesita además `voacapl`
 ([docs/SETUP-WSL.md](docs/SETUP-WSL.md)); el resto corre también en Windows.
@@ -132,7 +135,8 @@ which the tool cannot ship. This project generates its own.
   N6BV, with a test antenna: within 0.5 to 1 dB from 17 m to 10 m; 40 m comes out 1 to 2 dB lower; 80 m towards
   Europe, within 0.2 dB.
 - The files generated so far (9,631 squares, seven destinations) are version 0, provisional and not published.
-  The final ones come from a run with the new destinations and the rule for 80 m.
+  The final ones come from a run with the new destinations and the rule for 80 m. The generator already uses the
+  new destinations and keeps the number of modes with each band, so that destinations can be added.
 
 Details: [docs/WEIGHTING.md](docs/WEIGHTING.md) (method and comparison with N6BV), [docs/LOGS.md](docs/LOGS.md)
 (contest logs), [docs/RBN.md](docs/RBN.md) (Reverse Beacon Network) and [docs/ROADMAP.md](docs/ROADMAP.md)
@@ -143,10 +147,11 @@ explains why the project exists and how it was first planned.
 
 | Command | What it does |
 |---|---|
-| `generate` | Runs VOACAP for one origin and writes one `.PRN` per destination, plus the records of every mode. `--spread` uses several points per region; `--snr` and `--noise` take several values |
-| `generate-batch` | Generates the `.PRN` files of many 4-character squares (list in `data/squares.csv`), several VOACAP processes at a time |
+| `generate` | Runs VOACAP for one origin and writes one `.PRN` per destination, plus the records of every mode. The destinations are those of `data/destinations.csv` (`--dest` picks some); `--snr` and `--noise` take several values |
+| `generate-batch` | Generates the `.PRN` files of many 4-character squares (list in `data/squares.csv`) towards the destinations of `data/destinations.csv`, several VOACAP processes at a time. The whole list of squares has to be asked for with `--full` |
 | `parse` | Builds the histogram from an existing VOACAP output |
 | `weigh` | Rebuilds a `.PRN` from saved records with other SSN weights, without running VOACAP |
+| `combine` | Adds the `.PRN` files of several destinations into one, each band weighing as many modes as are behind it (the `Modes` row of each file) |
 | `compare` | Compares our `.PRN` files with reference ones: mean angle, histogram distance and, with `--detail`, the difference per angle |
 | `fom` | Compares the figure of merit of a dipole at several heights with one file and with the other |
 | `logs` | Counts QSOs between CQ zones in the CQ WW or CQ WPX public logs; retries and resumes |
@@ -160,7 +165,8 @@ explains why the project exists and how it was first planned.
 ### Usage
 
 **With GitHub Actions (nothing to install):** Actions tab, "Generate PRN", "Run workflow". Choose the name, the
-locator, the destinations and the extra arguments (for example `--spread --snr 10`). Results are left as an artifact.
+locator, the destinations (codes of `data/destinations.csv`; empty = all of them) and the extra arguments (for
+example `--snr 10`). Results are left as an artifact.
 
 **On your own machine:** Python 3.10 or later, no dependencies. `generate` also needs `voacapl`
 ([docs/SETUP-WSL.md](docs/SETUP-WSL.md)); everything else also runs on Windows.

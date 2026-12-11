@@ -22,8 +22,11 @@ in GitHub Actions.
   the paths where the model is on the edge ([WEIGHTING.md](WEIGHTING.md)); the 80 m column towards Europe moves
   1.5 to 2.5 dB with it. Lower confidence on the paths the model cannot reach.
 - The destinations are decided: the CQ zones with the large ones divided, 146 in all.
-- Next: the generator with those destinations; the rule for 80 m inside it; how a square with no observations
-  of its own takes them from its surroundings; and the table of hours for 160 m.
+- The generator reads that list and writes, with each file, how many modes are behind each band, so that
+  destinations can be added into one (see "Destinations"). No full run with it yet: the zones that stand on one
+  point come first.
+- Next: the rule for 80 m inside the generator; how a square with no observations of its own takes them from its
+  surroundings; and the table of hours for 160 m.
 
 ## Decisions taken
 
@@ -39,7 +42,8 @@ in GitHub Actions.
   Method 22 keeps only the most reliable mode, always the lowest angle.
 - Angles below 1 degree are left out, as OH6BG's analyzer does. 160 m is out of VOACAP's range (2 to 30 MHz).
 - Several points per destination region (`--spread`). The seven regions of `prngen/bands.py` are what the runs
-  so far used; the destinations to come are those of `data/destinations.csv` (see "Destinations").
+  so far used and stay available by code, for the comparison with N6BV's files; the destinations generated now
+  are those of `data/destinations.csv` (see "Destinations").
 - N6BV's files are a sanity check, not the truth. On the low bands they have holes that real QSOs contradict.
 - Real openings decide when a band is open where the model fails. Only counts are stored, never callsigns or logs.
 - Open project, open data. Nothing is published until the method is settled.
@@ -154,16 +158,63 @@ or European Russia. The destinations are now the 40 CQ zones, with the large one
 - A zone has a row of its own only when its regions leave part of it uncovered, and the row then stands for the
   rest. Zones 3, 4, 5, 11, 12 and 13 have none. "All of a zone" is the sum of the rows with that zone.
 
-Still to do before the generator uses the list:
+### In the generator (2026-12-10)
 
-- Generate at this level and keep, with each band, how many modes are behind it and not only the percentages.
-  Then any coarser destination ("Europe", "the east coast") is a weighted sum the Terrain Analyzer builds on the
-  spot. The contest logs can supply default weights: how many QSOs each zone gives from a given origin.
-- One point per destination gives a histogram with spikes, each distance having its own hop angles. That is right
-  for a state or a province; a whole zone standing on one point should keep several.
+`generate` and `generate-batch` take their destinations from `data/destinations.csv` (`prngen/destinations.py`);
+`--dest` picks some of them and `--destinations` reads another list. The origins are unchanged: every
+4-character square with land.
+
+- Each `.PRN` ends with a row `Modes`: how many modes are behind each band, that is, the modes counted in rows 1
+  to 35. Whoever picks one origin and one destination sees the same percentages as before. The number is the
+  weight of the column when destinations are added: "Europe", "the east coast" or any other group is the sum of
+  its members, each column weighing its modes. `prngen combine` does it; the Terrain Analyzer can do the same on
+  the spot. The contest logs can supply other weights: how many QSOs each zone gives from a given origin.
+- Checked: the ten points of the old Europe region, generated one by one from GF05 and added with `combine`, give
+  the file of the ten points run together. Same number of modes on every band; 0.04 dB at most in figure of merit
+  and 0.3 % in histogram distance, which is the rounding of the percentages to one decimal.
+- Checked: the Terrain Analyzer's parser skips the row. A file with it and the same file without it parse to the
+  same result (rows that do not start with a whole number are ignored).
+- In file names a dash inside the code is written as an underscore (`GF05-US_AL.PRN`), because the Terrain
+  Analyzer takes what follows the last dash as the destination. The code itself stays `US-AL`.
+- The batch summary has the modes per band next to the open hours (`modes_80m` ...).
+- `generate-batch` with neither `--squares` nor `--limit` stops unless `--full` is given. The workflow does not
+  pass it, so leaving its fields empty cannot start the whole run; `--full` goes into `batch.yml` by hand the day
+  the run is wanted.
+
+First square with the list, GF05 (`--snr 10`): 145 points computed, none failed, about 1.7 s per destination on a
+2-core machine (not measured on the 4-core runners).
+
+| Band | Destinations with an empty column | With fewer than 100 modes |
+|---|---|---|
+| 80 m | 34 | 10 |
+| 40 m | 2 | 2 |
+| 20 m | 2 | 1 |
+| 10 m | 3 | 6 |
+
+- The empty 80 m columns are the long paths: Japan, China, Siberia, India, South-East Asia, Central Asia, the
+  Middle East and the eastern Mediterranean, Hawaii, northern and eastern Australia. The known failure of the
+  model, now destination by destination; the rule for 80 m is what fills them.
+- 80 m towards a single zone stands on little: 87 modes towards Western Europe against some 2,800 on 20 m.
+- Known limit of the format: the rows end at 35 degrees, and at short distances the angles are above that. From
+  GF05, Uruguay (260 km) opens on every band and every angle is above 35 degrees, so the file is empty; Cordoba
+  (600 km) is empty from 17 m to 10 m and keeps 27 % of its modes on 80 m. A destination point within 100 km of
+  the origin is not computed at all (Buenos Aires from GF05). Very high angles to a very near place: the empty
+  files are right.
+- To look into, not now: towards 12 of the destinations with an empty 80 m column (13,000 to 16,500 km) the
+  model does open a handful of modes, 1 to 35 of some 7,000, and they fall outside rows 1 to 35. Looked at for
+  two of them: towards zone 17, 91 % above 35 degrees and the rest below 1; towards northern Australia, all above
+  35. What modes those are, at that distance and that angle, is not known.
+
+Still to do:
+
+- The 34 zones that are not divided (Z14, Z15 and so on) are each computed towards one point. One point gives a
+  histogram with spikes, each distance having its own hop angles. That is right for a state or a province, not
+  for a whole zone: each of them is to be computed towards several points inside it and added into one `.PRN`
+  per zone, with no new rows in the list. **No full run of every origin before this is done.**
 - The Terrain Analyzer takes 12 destinations at most: it has to let the user pick from the list, or group.
-- Cost: 146 points against 56 today, about 250 job-hours for every square instead of 95; in the compact format
-  of [BACKGROUND.md](BACKGROUND.md) about 40 kB per square, 400 MB in all before compression.
+- Cost: 146 points against 56 today, about 250 job-hours for every square instead of 95 (more with several points
+  per zone); in the compact format of [BACKGROUND.md](BACKGROUND.md) about 40 kB per square, 400 MB in all before
+  compression.
 - For anything else (a single country, a DXpedition target), the workflow runs from a fork with nothing to
   install. That needs a short how-to, not more precomputed data.
 
@@ -223,8 +274,8 @@ Still to do before the generator uses the list:
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
-5. The destinations: decided, see above. To do: the generator reads `data/destinations.csv`, with several
-   points for the zones that stand on one, and keeps the number of modes with each band.
+5. The destinations: decided, and in the generator since 2026-12-10, with the number of modes kept with each
+   band (see above). To do: several points for the zones that stand on one.
 6. Then, and only then: every 4-character square with land, the compact file format,
    publication, and loading by locator in the Terrain Analyzer.
 

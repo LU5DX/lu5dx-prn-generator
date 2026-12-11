@@ -12,7 +12,7 @@ The table reflects the first runs of 2026-12-08 (see "What the first runs showed
 |---|---|---|
 | Model | VOACAP Method 25 (every mode), short path, CCIR coefficients | `deck.py` |
 | Antennas | Isotropic (`default/isotrope`, 0 dBi) at both ends | `deck.py` |
-| Destination | One point per region by default; several with `--spread` (`REGION_POINTS`) | `bands.py` |
+| Destination | The list in `data/destinations.csv`, one point each. The seven regions of the first runs by code: one point, or several with `--spread` (`REGION_POINTS`) | `destinations.py`, `bands.py` |
 | Frequencies | HFTA: 3.6, 7.1, 10.1, 14.1, 18.1, 21.2, 24.9, 28.4 MHz | `bands.py` |
 | Time | 12 months x 24 UTC hours x SSN 5, 25, 50, 75, 100, 150 (1728 hours per band) | `bands.py` |
 | Power | 1.5 kW | `SystemParams` |
@@ -25,6 +25,7 @@ The table reflects the first runs of 2026-12-08 (see "What the first runs showed
 | Bins | marker n covers n.00 to n.99; angles below 1 degree are left out (as OH6BG does) | `histogram.py` |
 | Rows | 1 to 35 degrees, each band normalised to 100 % over those rows | `histogram.py` |
 | Months and SSN levels | all weighted the same | `histogram.py` |
+| Modes behind a band | written as the last row of the file (`Modes`): the modes counted in rows 1 to 35, the weight of the column when destinations are added (`prngen combine`) | `histogram.py`, `prnfile.py` |
 
 ## Open questions
 
@@ -34,6 +35,8 @@ The table reflects the first runs of 2026-12-08 (see "What the first runs showed
 4. Minimum take-off angle: 0.1 degrees lets VOACAP report angles no real antenna serves.
 5. Should the six SSN levels weigh the same? A real solar cycle does not spend equal time at each.
 6. Angles above 35 degrees are dropped and the rest renormalised. The share dropped is printed (column `>35`).
+   At short distances that is most of the modes or all of them: a known limit of the format
+   ([ROADMAP.md](ROADMAP.md), "Destinations").
 7. One centre point per destination, or several averaged as N6BV did?
 8. 160 m: VOACAP stops at 2 MHz. Options: no column, or reuse 80 m in the tool.
 

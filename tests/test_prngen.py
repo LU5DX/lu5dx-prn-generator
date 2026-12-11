@@ -5,14 +5,15 @@ from pathlib import Path
 from prngen.compare import compare
 from prngen.deck import antenna_card, build_deck, circuit_card, frequency_card
 from prngen.fom import best_height, figure_of_merit, gain_dbi
-from prngen.histogram import build_histogram
+from prngen.histogram import build_histogram, combine_histograms
 from prngen import batch
+from prngen import destinations
 from prngen import logs as contest_logs
 from prngen import rbn
 from prngen.locator import locator_to_latlon
 from prngen.parse import Record, parse_method25, parse_method30, parse_voacap
 from prngen.records import read_records, write_records
-from prngen.prnfile import format_prn, parse_prn
+from prngen.prnfile import format_prn, parse_modes, parse_prn
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SAMPLE_BANDS = {"49m": 6.1, "41m": 7.2, "31m": 9.7, "25m": 11.9, "22m": 13.7,
@@ -115,6 +116,33 @@ class HistogramTest(unittest.TestCase):
         self.assertAlmostEqual(hist["20m"][12], 25.0)
 
 
+class CombineTest(unittest.TestCase):
+    def test_adding_destinations_is_pooling_their_modes(self):
+        def rec(angle, rel=0.5, freq=3.6):
+            return Record(1, 5.0, 0, freq, "1F2", angle, rel, 10.0)
+        near = [rec(12.2), rec(12.9), rec(20.0), rec(40.0), rec(0.4), rec(9.0, rel=0.0), rec(5.0, freq=7.1)]
+        far = [rec(3.0), rec(4.5)]
+        hist_near, stats_near = build_histogram(near)
+        hist_far, stats_far = build_histogram(far)
+        modes_near = {band: s["modes"] for band, s in stats_near.items()}
+        modes_far = {band: s["modes"] for band, s in stats_far.items()}
+        # what counts is what is in the rows: not the mode above 35 degrees, the one below 1 or the one with REL 0
+        self.assertEqual((modes_near["80m"], modes_near["40m"], modes_near["20m"], modes_far["80m"]), (3, 1, 0, 2))
+        self.assertEqual(stats_near["80m"]["open"], 5)
+        hist, modes = combine_histograms([(hist_near, modes_near), (hist_far, modes_far)])
+        pooled, stats = build_histogram(near + far)
+        self.assertEqual(modes, {band: s["modes"] for band, s in stats.items()})
+        for band in pooled:
+            for angle, value in pooled[band].items():
+                self.assertAlmostEqual(hist[band][angle], value, places=9)
+        self.assertAlmostEqual(hist["80m"][12], 40.0)
+        self.assertEqual(sum(hist["20m"].values()), 0.0)  # a band open in no part stays empty
+
+    def test_rel_weighting_keeps_the_summed_weight(self):
+        records = [Record(1, 5.0, 0, 3.6, "1F2", 5.0, 0.25, 10.0), Record(1, 5.0, 1, 3.6, "1F2", 6.0, 0.5, 10.0)]
+        self.assertEqual(build_histogram(records, weight="rel")[1]["80m"]["modes"], 0.75)
+
+
 class RecordsTest(unittest.TestCase):
     def test_round_trip(self):
         import tempfile
@@ -139,6 +167,15 @@ class PrnTest(unittest.TestCase):
         title, back = parse_prn(format_prn("Somewhere to Europe", hist))
         self.assertEqual(title, "Somewhere to Europe")
         self.assertEqual(back, hist)
+
+    def test_modes_row_round_trip_and_does_not_disturb_the_angles(self):
+        hist = {"80m": {1: 9.0, 2: 91.0}, "40m": {1: 50.0, 2: 50.0}}
+        text = format_prn("Somewhere to Europe", hist, {"80m": 668, "40m": 123456})
+        self.assertEqual(text.splitlines()[-1], "Modes   668 123456")
+        self.assertEqual(parse_prn(text), ("Somewhere to Europe", hist))
+        self.assertEqual(parse_modes(text), {"80m": 668, "40m": 123456})
+        self.assertEqual(parse_modes(format_prn("t", hist, {"80m": 123456, "40m": 12.5})), {"80m": 123456, "40m": 12.5})
+        self.assertIsNone(parse_modes(format_prn("t", hist)))
 
     def test_reads_format_example(self):
         text = ("Galapagos Islands to Europe (synthetic)\n"
@@ -177,12 +214,30 @@ class CliTest(unittest.TestCase):
             main(["generate", "--name", "LU", "--locator", "GF05", "--dest", "EU", "--spread", "--deck-only",
                   "--out", str(folder / "decks")])
             self.assertEqual(len(list((folder / "decks").glob("LU-EU-*.dat"))), 10)
+            main(["generate", "--name", "LU", "--locator", "GF05", "--dest", "Z14", "--dest", "us-al", "--spread",
+                  "--deck-only", "--out", str(folder / "decks")])
+            self.assertTrue((folder / "decks" / "LU-Z14.dat").is_file())
+            self.assertTrue((folder / "decks" / "LU-US_AL.dat").is_file())  # no dash inside the code in a file name
+            main(["generate", "--name", "LU", "--locator", "GF05", "--deck-only", "--out", str(folder / "every")])
+            self.assertEqual(len(list((folder / "every").glob("LU-*.dat"))), 146)
+            with self.assertRaises(SystemExit):
+                main(["generate", "--name", "LU", "--locator", "GF05", "--dest", "XX", "--deck-only",
+                      "--out", str(folder / "decks")])
             (folder / "a").mkdir()
             main(["parse", sample, "--prn", str(folder / "a" / "LU-EU.PRN")])
             write_records(folder / "r.csv.gz", parse_method25(Path(sample).read_text()))
             main(["weigh", str(folder / "r.csv.gz"), "--prn", str(folder / "b" / "LU-EU.PRN"), "--ssn-weights", "5=2"])
             main(["compare", str(folder / "a"), str(folder / "b"), "--detail", "40m"])
             main(["fom", str(folder / "a"), str(folder / "b")])
+            main(["combine", str(folder / "a" / "LU-EU.PRN"), str(folder / "b" / "*.PRN"),
+                  "--prn", str(folder / "c" / "LU-ALL.PRN")])
+            one = parse_modes((folder / "a" / "LU-EU.PRN").read_text())
+            two = parse_modes((folder / "b" / "LU-EU.PRN").read_text())
+            both = parse_modes((folder / "c" / "LU-ALL.PRN").read_text())
+            self.assertEqual(both, {band: one[band] + two[band] for band in one})
+            (folder / "old.PRN").write_text(format_prn("no modes", {"80m": {1: 100.0}}))
+            with self.assertRaises(SystemExit):
+                main(["combine", str(folder / "old.PRN"), "--prn", str(folder / "c" / "x.PRN")])
 
 
 class LogsTest(unittest.TestCase):
@@ -435,6 +490,38 @@ class DestinationsTest(unittest.TestCase):
             self.assertIn(row["kind"], ("zone", "state", "region"))
 
 
+    def test_loading_and_resolving(self):
+        listed = destinations.load_destinations()
+        self.assertEqual(len(listed), 146)
+        self.assertEqual(listed["Z25"].point, (35.7, 139.7))
+        self.assertEqual((listed["US-AL"].cq_zone, listed["US-AL"].kind, listed["US-AL"].file_code), (4, "state", "US_AL"))
+        self.assertEqual(listed["Z25"].points(), ((35.7, 139.7),))
+        self.assertEqual(listed["LU-ANT-NORTH"].file_code, "LU_ANT_NORTH")
+        self.assertEqual(sum(d.kind == "zone" for d in listed.values()), 34)
+        self.assertEqual(destinations.resolve(), list(listed.values()))
+        picked = destinations.resolve(["z14", "EU", "Z14"])
+        self.assertEqual([d.code for d in picked], ["Z14", "EU"])
+        self.assertEqual(len(picked[1].points()), 10)          # the seven regions keep their several points
+        self.assertEqual(picked[1].points(spread=False), ((50.0, 10.0),))
+        with self.assertRaises(ValueError):
+            destinations.resolve(["Z14", "NOWHERE"])
+
+    def test_a_bad_list_is_refused(self):
+        import tempfile
+        head = "code,name,cq_zone,lat,lon,kind\n"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "list.csv"
+            path.write_text(head + "A1,Somewhere,14,10,20,zone\nB2,\"Else, where\",15,-10,-20,region\n")
+            self.assertEqual([d.name for d in destinations.resolve(path=path)], ["Somewhere", "Else, where"])
+            for bad in ("A1,x,14,10,20,zone\nA1,y,14,10,20,zone\n",   # repeated code
+                        "EU,x,14,10,20,zone\n",                        # the name of a region
+                        "A1,x,41,10,20,zone\n", "A1,x,14,95,20,zone\n", "A1,x,14,ten,20,zone\n",
+                        "A1,x,14,10,20,county\n", ""):
+                path.write_text(head + bad)
+                with self.assertRaises(ValueError):
+                    destinations.load_destinations(path)
+
+
 class BatchTest(unittest.TestCase):
     def test_squares_and_chunks(self):
         squares = batch.load_squares()
@@ -461,20 +548,62 @@ class BatchTest(unittest.TestCase):
             fake = folder / "voacapl"
             fake.write_text(f'#!/bin/sh\ncp "{FIXTURES / "method25_sample.out"}" "$2/run/$4"\n')
             fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-            rows = batch.run(["GF05", "IO91"], folder / "out", workers=workers, itshfbc=str(folder / "itshfbc"),
-                             binary=str(fake))
+            dests = destinations.resolve(["EU", "JA", "Z14", "Z25", "US-AL", "LU-BUE", "CX"])
+            rows = batch.run(["GF05", "IO91"], folder / "out", destinations=dests, workers=workers,
+                             itshfbc=str(folder / "itshfbc"), binary=str(fake))
             files = sorted(p.relative_to(folder / "out").as_posix() for p in (folder / "out").rglob("*.PRN"))
-            title, hist = parse_prn((folder / "out" / "GF" / "GF05-EU.PRN").read_text())
+            text = (folder / "out" / "GF" / "GF05-EU.PRN").read_text()
+            title, hist = parse_prn(text)
+            zone = (folder / "out" / "GF" / "GF05-Z14.PRN").read_text()
+            home = (folder / "out" / "GF" / "GF05-LU_BUE.PRN").read_text()
             copies = [p.name for p in folder.glob("itshfbc_w*")]
         self.assertEqual(len(rows), 14)
         self.assertEqual(len(files), 14)
         self.assertIn("GF/GF05-EU.PRN", files)
         self.assertIn("IO/IO91-JA.PRN", files)
+        self.assertIn("IO/IO91-US_AL.PRN", files)
         self.assertIn("GF05 to EU (10 points)", title)
+        self.assertIn("GF05 to Z14, Western Europe (Lorraine) (1 point)", zone.splitlines()[0])
         self.assertEqual(list(hist), ["80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m"])
         london = next(r for r in rows if r["square"] == "IO91" and r["code"] == "EU")
         self.assertEqual((london["points"], london["skipped"], london["failed"]), (9, 1, 0))  # London is in IO91
+        # the stand-in gives every point the same output, so ten points are ten times the modes of one
+        ten, one = parse_modes(text), parse_modes(zone)
+        self.assertEqual(ten, {band: 10 * n for band, n in one.items()})
+        self.assertEqual(next(r for r in rows if r["square"] == "GF05" and r["code"] == "Z14")["modes"], one)
+        # Buenos Aires seen from GF05 is closer than a sky-wave path: the file exists and is empty
+        near = next(r for r in rows if r["square"] == "GF05" and r["code"] == "LU-BUE")
+        self.assertEqual((near["points"], near["skipped"], set(parse_modes(home).values())), (0, 1, {0}))
         return copies
+
+    def test_the_full_run_has_to_be_asked_for(self):
+        import contextlib, io
+        from prngen.cli import main
+        for argv in (["generate-batch"], ["generate-batch", "--dest", "Z14"], ["generate-batch", "--chunks", "40"]):
+            with self.assertRaises(SystemExit) as stopped, contextlib.redirect_stderr(io.StringIO()):
+                main(argv)
+            self.assertIn("--full", str(stopped.exception))
+        # with the squares named, a limit or --full it goes on, and stops only because there is no voacapl here
+        for argv in (["generate-batch", "--full"], ["generate-batch", "--limit", "2"],
+                     ["generate-batch", "--squares", "GF05"]):
+            with self.assertRaises(SystemExit) as stopped:
+                main(argv + ["--voacapl", "no-such-program", "--itshfbc", "no-such-folder"])
+            self.assertIn("missing", str(stopped.exception))
+
+    def test_every_destination_of_the_list_by_default(self):
+        seen = []
+        original = batch.one_destination
+        batch.one_destination = lambda task: seen.append(task[1].code) or {
+            "square": task[0], "code": task[1].code, "file": f"{task[0]}-{task[1].file_code}.PRN", "prn": ""}
+        try:
+            import tempfile
+            with tempfile.TemporaryDirectory() as folder:
+                rows = batch.run(["GF05"], Path(folder), itshfbc=folder)
+                self.assertEqual(len(list(Path(folder).rglob("*.PRN"))), 146)
+        finally:
+            batch.one_destination = original
+        self.assertEqual(seen, [d.code for d in destinations.resolve()])
+        self.assertEqual(len(rows), 146)
 
     @unittest.skipUnless(os.name == "posix", "the stand-in voacapl is a shell script")
     def test_one_process(self):

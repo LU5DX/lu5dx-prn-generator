@@ -8,8 +8,8 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .bands import DESTINATIONS, REGION_POINTS
 from .deck import SystemParams, build_deck
+from .destinations import resolve
 from .histogram import build_histogram
 from .locator import locator_to_latlon
 from .parse import parse_voacap
@@ -60,9 +60,10 @@ def _init_worker(base: str, own_copy: bool):
 
 def one_destination(task):
     """Run every point of one destination for one square. Returns a dict with the .PRN text and what happened."""
-    square, code, snr, weight, binary = task
+    square, dest, snr, weight, binary = task
+    code = dest.code
     origin = locator_to_latlon(square)
-    points = REGION_POINTS.get(code) or (DESTINATIONS[code],)
+    points = dest.points()
     system = SystemParams(req_snr=snr)
     records, used, failed, skipped = [], 0, 0, 0
     started = time.perf_counter()
@@ -83,24 +84,35 @@ def one_destination(task):
         else:
             failed += 1
     hist, stats = build_histogram(records, weight=weight)
-    title = (f"{square} to {code} ({used} points) - VOACAP method 25, weight={weight}, SNR {snr:g} dB/Hz, "
-             f"provisional, lu5dx-prn-generator {__version__}")
-    return {"square": square, "code": code, "prn": format_prn(title, hist), "points": used, "failed": failed,
+    modes = {band: s["modes"] for band, s in stats.items()}
+    title = (f"{square} to {prn_label(dest)} ({used} point{'' if used == 1 else 's'}) - VOACAP method 25, "
+             f"weight={weight}, SNR {snr:g} dB/Hz, provisional, lu5dx-prn-generator {__version__}")
+    return {"square": square, "code": code, "file": f"{square}-{dest.file_code}.PRN",
+            "prn": format_prn(title, hist, modes), "points": used, "failed": failed,
             "skipped": skipped, "seconds": time.perf_counter() - started,
-            "open": {band: s["open"] for band, s in stats.items()}}
+            "open": {band: s["open"] for band, s in stats.items()}, "modes": modes}
 
 
-def run(squares, out: Path, *, workers: int = 1, snr: float = 10.0, weight: str = "count",
+def prn_label(dest) -> str:
+    """How a destination is named in the title of its file: the code, and its name when it has one of its own."""
+    return dest.code if dest.name == dest.code else f"{dest.code}, {dest.name}"
+
+
+def run(squares, out: Path, *, destinations=None, workers: int = 1, snr: float = 10.0, weight: str = "count",
         itshfbc: str = "~/itshfbc", binary: str = "voacapl", progress=None):
-    """Generate every destination of every square into out/<field>/<square>-<DEST>.PRN. Returns the result rows."""
+    """Generate every destination of every square into out/<field>/<square>-<DEST>.PRN. Returns the result rows.
+
+    destinations is a list of Destination (destinations.resolve); by default, the whole of data/destinations.csv.
+    """
     out = Path(out)
-    tasks = [(square, code, snr, weight, binary) for square in squares for code in DESTINATIONS]
+    destinations = resolve() if destinations is None else list(destinations)
+    tasks = [(square, dest, snr, weight, binary) for square in squares for dest in destinations]
     rows = []
 
     def keep(result):
         folder = out / result["square"][:2]
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"{result['square']}-{result['code']}.PRN").write_text(result.pop("prn"), newline="")
+        (folder / result["file"]).write_text(result.pop("prn"), newline="")
         rows.append(result)
         if progress:
             progress(len(rows), len(tasks), result)

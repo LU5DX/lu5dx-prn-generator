@@ -13,7 +13,9 @@ BANDS = {
     "10m": 28.4,
 }
 
-# Destination codes of the Terrain Analyzer and the point it uses for the azimuth (lat, lon).
+# The seven regions of the first runs: the destination codes the Terrain Analyzer knows and the point it uses for
+# the azimuth (lat, lon). The destinations generated now are those of data/destinations.csv (destinations.py);
+# these stay because the reference files are made for them.
 DESTINATIONS = {
     "US": (39.8, -98.6),
     "EU": (50.0, 10.0),
