@@ -28,8 +28,15 @@ in GitHub Actions.
 - The rule for 80 m is in the generator for one origin and the four paths of the trial, and reproduces it
   ([WEIGHTING.md](WEIGHTING.md)): a table of observed hours in `data/`, written from the archive, and a row
   `Added` in each file for the modes that come from hours open only by observation.
-- Next: the observed hours for the destinations of the list and for a square with no observations of its own,
-  which are one problem; and the table of hours for 160 m.
+- Measured for the next step ([RBN.md](RBN.md)): how close the skimmers are to each square, how far apart two
+  places share their hours, and how many of the stations heard can be placed without a callbook. Decided: a
+  square borrows observations from skimmers within 500 km and otherwise keeps the model alone; the stations heard
+  go to a destination by callsign, by state (FCC) or by country and CQ zone, so both directions of a path count.
+- Next: build that, the observed hours for the destinations of the list and for a square with no observations
+  of its own, which are one problem; and the table of hours for 160 m.
+- Left for later: the pairs of squares in three cuts before the 500 km are widened (north-south against
+  east-west, above 55 degrees of latitude, edge hours alone); the history file of the FCC for the callsigns with
+  several states on record.
 
 ## Decisions taken
 

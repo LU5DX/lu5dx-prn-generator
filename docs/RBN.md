@@ -654,6 +654,100 @@ ordinary days, as many on weekdays as at weekends for the sunrise opening. So th
 weaker than the middle of the night, and not an effect of contests. The higher angles of those hours fit a little
 absorption left in the D layer.
 
+## Placing the squares of origin and the stations heard (2026-12-10)
+
+Measured before deciding how a square with no observations of its own takes them from elsewhere.
+
+### How close the skimmers are
+
+Distance from the centre of each of the 9,631 land squares to the nearest square with a skimmer
+(`out/skimmer-grids.csv`, every band):
+
+| | Any skimmer with a place | Skimmers with a million spots or more |
+|---|---|---|
+| Squares with one | 386 | 234 |
+| A skimmer of its own | 4.0 % | 2.4 % |
+| One within 250 km | 18.5 % | 12.6 % |
+| Within 500 km | 34.6 % | 24.3 % |
+| Within 1,000 km | 61.7 % | 45.9 % |
+| Within 2,000 km | 91.5 % | 79.9 % |
+| Farther than 3,000 km | 0.5 % | 3.0 % |
+| Median distance | 778 km | 1,097 km |
+
+From GF05 the nearest is 183 km away and the nearest with a million spots 432 km; from Mendoza, 1,134 and
+1,312 km. Not measured: how many of those skimmers have useful data on 80 m. Fourteen of the 386 squares hold
+only skimmers placed by the digit of the callsign, in a central city of the call area.
+
+### How far apart two places share their hours
+
+`queries/80m-pairs.sql`: for every pair of squares with skimmers, the months and UTC hours in which each hears
+another continent on 80 m (3 days or more, added over the years; squares with 50 such hours at least). Share of
+the hours of the square with fewer that the other has too, median over the pairs and lowest quarter:
+
+| Apart | East-west | North-south | Pairs |
+|---|---|---|---|
+| Under 250 km | 98 % (94) | 98 % (95) | 976 |
+| 250 to 500 km | 98 % (95) | 98 % (95) | 2,498 |
+| 500 to 1,000 km | 98 % (93) | 98 % (94) | 6,520 |
+| 1,000 to 2,000 km | 96 % (90) | 97 % (92) | 11,943 |
+| 2,000 to 4,000 km | 90 % (80) | 95 % (88) | 9,576 |
+
+- Up to 1,000 km there is no difference to see; beyond 2,000 km the east-west pairs fall behind, which is the
+  hours of the sun.
+- The measure is lenient: the far end is a whole continent, three days in eighteen years make an hour, and
+  nearly all the pairs are in Europe and North America. It is an upper limit of how alike two places are.
+- Decision: a square borrows the observations of skimmers within 500 km, as a parameter. A square with none
+  within that distance keeps the model alone, with no `Added` row. No shift of the hours by solar time for now.
+- Before the distance is widened, the same measure in three cuts: north-south against east-west, pairs above
+  55 degrees of latitude against the rest, and the edge hours alone (the first and the last hour with signal of
+  each month). Not done yet.
+
+### The stations heard
+
+The summaries keep no callsign, so this goes back to the archive, with the confirmation rule only
+(`queries/calls-80-160.sql`): the counts of callsigns are too high by the wrong copies that repeat; the shares of
+spots much less.
+
+| | 80 m | 160 m |
+|---|---|---|
+| Different callsigns | 261,536 | 80,857 |
+| Heard on 3 days or more | 124,941 | 38,467 |
+| Placed by the callsign itself | 41,969 | 13,332 |
+| United States | 54,302 | 21,085 |
+| With a stroke, not placed | 21,415 | 4,403 |
+| Country only | 143,850 | 42,037 |
+| Spots placed by the callsign or in the United States | 29.1 % | 40.6 % |
+
+- "By the callsign itself": the digit in Japan, China, Canada, Australia, Brazil, Chile, Indonesia and Russia,
+  and the first letter of the suffix in Argentina. In those countries it places 89 to 99.9 % of the spots on
+  80 m. A Japanese callsign on the air from another call area (JA1xx/3) goes by the digit after the stroke.
+- "Country only" is nearly all Europe, where the country already gives the CQ zone, which is how fine the
+  destinations are. No callbook is needed for the stations heard.
+- From here: 662 Argentine callsigns on 80 m (228 on three days or more) and 103 on 160 m, 99 % of the spots
+  placed by the suffix; 84 and 18 Uruguayan ones, by country.
+
+United States callsigns against the licence database of the FCC (`l_amat.zip`, weekly file of the Universal
+Licensing System, https://www.fcc.gov/uls/transactions/daily-weekly; `queries/k-calls-export.sql` writes the list):
+
+| | 80 m | 160 m |
+|---|---|---|
+| Callsigns | 58,303 | 21,807 |
+| In the database | 85.8 % (97.5 % of the spots) | 88.3 % (99.3 %) |
+| With a licence in force | 74.4 % (94.8 %) | 79.7 % (97.9 %) |
+| Expired or cancelled only | 11.4 % (2.6 %) | 8.6 % (1.4 %) |
+| Placed in one state | 75.9 % (88.1 %) | 77.1 % (89.6 %) |
+| Several states on record, not settled | 9.7 % (9.4 %) | 11.0 % (9.7 %) |
+| Not in the database | 11.3 % (2.4 %) | 10.1 % (0.6 %) |
+
+- The database keeps expired and cancelled licences, which is what makes callsigns of 2009 findable.
+- One callsign in four has more than one licence on record. Where the states differ, the licence in force on the
+  days the callsign was heard settles part of them; the rest stay as "United States, no state" and do not count
+  for the destinations by state. The history file of the database might settle more: not tried.
+- The digit alone is not enough: it agrees with the call area of the state for 80 % of the callsigns placed.
+- The state is the address of the licence, not where the station was on the air.
+- Both directions of a path can therefore be used for a destination: a station heard is assigned to it by its
+  callsign, by its state, or by its country and CQ zone.
+
 ## What is still to be handled
 
 - Done since this section was first written: wrongly copied callsigns ("Wrong copies"), what is left of them
