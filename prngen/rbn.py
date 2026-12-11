@@ -183,7 +183,7 @@ _STEPS = (
                CAST(epoch(ts) AS BIGINT) // {half_window} AS t5,
                CAST(round(freq * 10) AS BIGINT) // {step} AS f3
         FROM read_parquet('{source}')
-        WHERE dx IS NOT NULL AND de IS NOT NULL AND band IS NOT NULL AND freq IS NOT NULL"""),
+        WHERE dx IS NOT NULL AND de IS NOT NULL AND band IS NOT NULL AND freq IS NOT NULL{bands}"""),
     ("four", "SELECT unnest([0, 1, 2, 3]) AS g"),
     ("micro", "SELECT DISTINCT band, dx, t5, f3 FROM spots"),
     ("placed", """
@@ -291,7 +291,29 @@ def month_openings(source: Path, target: Path, min_skimmers: int = 2, window: in
     else:
         con.execute("CREATE TEMP TABLE grids (de VARCHAR, grid VARCHAR)")
     step = max(1, round(float(khz) * 10))
-    values = {"source": Path(source).as_posix(), "half_window": max(1, int(window) // 2), "step": step,
+    read, kept, counted = _clean(con, source, min_skimmers, window, khz)
+    rows = 0
+    for kind, sql in reversed(OUTPUTS):  # openings last: it is the one that marks the month as done
+        path = companion(target, kind)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        con.execute(sql.format(target=part.as_posix()))
+        if kind == "openings":
+            rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
+        part.replace(path)
+    con.close()
+    return {"read": read, "wrong": read - kept, "counted": counted, "rows": rows,
+            "seconds": round(time.perf_counter() - started, 1)}
+
+
+def _clean(con, source, min_skimmers: int = 2, window: int = 600, khz: float = 0.3, bands=None):
+    """Run the two tests on one month and leave the table "counted". Returns (spots read, kept, counted).
+
+    bands restricts the work to some bands; the tests are made band by band, so the result for them is the same.
+    """
+    step = max(1, round(float(khz) * 10))
+    only = " AND band IN (" + ", ".join(f"'{band}'" for band in bands) + ")" if bands else ""
+    values = {"source": Path(source).as_posix(), "half_window": max(1, int(window) // 2), "step": step, "bands": only,
               "confirmed": "min(de) <> max(de)" if int(min_skimmers) == 2
                            else f"count(DISTINCT de) >= {int(min_skimmers)}"}
     for name, sql in _STEPS:
@@ -305,18 +327,94 @@ def month_openings(source: Path, target: Path, min_skimmers: int = 2, window: in
     con.execute("DROP TABLE spots")
     con.execute("DROP TABLE kept")
     counted = con.execute("SELECT count(*) FROM counted").fetchone()[0]
-    rows = 0
-    for kind, sql in reversed(OUTPUTS):  # openings last: it is the one that marks the month as done
-        path = companion(target, kind)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        part = path.with_suffix(".part")
-        con.execute(sql.format(target=part.as_posix()))
-        if kind == "openings":
-            rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
-        part.replace(path)
+    return read, kept, counted
+
+
+# --- Observed openings by place ----------------------------------------------------------------------------------
+#
+# The same spots, summarised for the rule of the low bands: who was heard from where, with each end given a place
+# and the other end given a destination of data/destinations.csv.
+#   side "station": the place of the station heard (a square, a region or a country) and the destination the
+#                   skimmer belongs to. It says what a square near that station reaches.
+#   side "skimmer": the square of the skimmer and the destination the station belongs to. It says what is heard
+#                   in a square near that skimmer.
+# Only the months and hours the table of signal marks for that pair of countries are counted. No callsign is kept.
+
+LOW_BANDS = ("80m", "160m")
+
+_PLACES_SQL = """
+COPY (
+    WITH gated AS (
+        SELECT c.band, c.dx, c.dx_pfx, c.de, c.de_grid, c.day,
+               year(c.ts) AS year, month(c.ts) AS month, hour(c.ts) AS utc_hour
+        FROM counted c
+        SEMI JOIN sig s ON s.band = c.band AND s.dx_pfx = c.dx_pfx AND s.de_pfx = c.de_pfx
+                       AND s.month = month(c.ts) AND s.utc_hour = hour(c.ts)
+    )
+    SELECT 'station' AS side, g.band, coalesce(st.place, 'C:' || g.dx_pfx) AS place, k.dest,
+           g.year, g.month, g.utc_hour, count(*) AS spots, count(DISTINCT g.day) AS days,
+           count(DISTINCT g.dx) AS stations, count(DISTINCT g.de) AS skimmers
+    FROM gated g JOIN skd k USING (de) LEFT JOIN st USING (dx)
+    WHERE k.dest <> ''
+    GROUP BY ALL
+    UNION ALL
+    SELECT 'skimmer' AS side, g.band, g.de_grid AS place, coalesce(nullif(st.dest, ''), pf.dest) AS dest,
+           g.year, g.month, g.utc_hour, count(*) AS spots, count(DISTINCT g.day) AS days,
+           count(DISTINCT g.dx) AS stations, count(DISTINCT g.de) AS skimmers
+    FROM gated g LEFT JOIN st USING (dx) LEFT JOIN pf ON pf.pfx = g.dx_pfx
+    WHERE g.de_grid <> '' AND coalesce(nullif(st.dest, ''), pf.dest, '') <> ''
+    GROUP BY ALL
+) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
+"""
+
+
+def month_places(source: Path, target: Path, assignments: Path, signal: Path, grids: Path, *,
+                 min_skimmers: int = 2, window: int = 600, khz: float = 0.3, bands=LOW_BANDS,
+                 temp: Path | None = None, threads: int | None = None, memory: float | None = None) -> dict:
+    """Summarise one monthly Parquet file by place and destination, for the bands given.
+
+    assignments is the folder written by places.write_assignments (stations.csv, countries.csv, skimmers.csv);
+    signal the table of rbn-signal; grids the locators of the skimmers (rbn-locate).
+    Returns the counts (spots read, wrong copies dropped, spots counted, rows written) and the seconds it took.
+    """
+    import duckdb
+
+    started = time.perf_counter()
+    target, assignments = Path(target), Path(assignments)
+    con = duckdb.connect()
+    if temp is not None:
+        Path(temp).mkdir(parents=True, exist_ok=True)
+        con.execute(f"SET temp_directory = '{Path(temp).as_posix()}'")
+    if threads:
+        con.execute(f"SET threads = {int(threads)}")
+    if memory:
+        con.execute(f"SET memory_limit = '{float(memory):.1f}GB'")
+    con.execute(f"CREATE TEMP TABLE grids AS SELECT de, upper(substr(grid, 1, 4)) AS grid "
+                f"FROM read_csv('{Path(grids).as_posix()}', header = true, all_varchar = true) WHERE length(grid) >= 4")
+    for name, columns in (("stations", "dx, place, dest"), ("countries", "pfx, dest"), ("skimmers", "de, dest")):
+        table = {"stations": "st", "countries": "pf", "skimmers": "skd"}[name]
+        con.execute(f"CREATE TEMP TABLE {table} AS SELECT {', '.join(f'coalesce({c}, {chr(39)}{chr(39)}) AS {c}' for c in columns.split(', '))} "
+                    f"FROM read_csv('{(assignments / (name + '.csv')).as_posix()}', header = true, all_varchar = true)")
+    wanted = ", ".join(f"'{band}'" for band in bands)
+    con.execute(f"CREATE TEMP TABLE sig AS SELECT band, dx_pfx, de_pfx, month, utc_hour "
+                f"FROM read_parquet('{Path(signal).as_posix()}') WHERE signal AND band IN ({wanted})")
+    read, kept, counted = _clean(con, source, min_skimmers, window, khz, bands)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    con.execute(_PLACES_SQL.format(target=part.as_posix()))
+    rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
+    part.replace(target)
     con.close()
     return {"read": read, "wrong": read - kept, "counted": counted, "rows": rows,
             "seconds": round(time.perf_counter() - started, 1)}
+
+
+def places_job(job: dict) -> tuple[str, dict]:
+    source = Path(job["source"])
+    return source.stem, month_places(source, job["target"], job["assignments"], job["signal"], job["grids"],
+                                     min_skimmers=job["min_skimmers"], window=job["window"], khz=job["khz"],
+                                     temp=Path(job["temp"]) / source.stem, threads=job["threads"],
+                                     memory=job.get("memory"))
 
 
 def month_job(job: dict) -> tuple[str, dict]:
@@ -489,6 +587,59 @@ def observed_table(openings: Path, signal: Path, levels: dict, target: Path, *, 
         handle.write("origin,dest,month,utc_hour,ssn,days\n")
         handle.write("".join(line + "\n" for line in sorted(lines, key=_observed_order)))
     return len(rows)
+
+
+PLACE_FORMS = ("days", "mask")
+
+
+def observed_places(places: Path, levels: Path, folder: Path, *, band: str = "80m", form: str = "days",
+                    min_days: int = 1) -> dict:
+    """Write the hours observed on one band by place and destination, one packed file per month. Returns the count.
+
+    places is the table of rbn-places; levels gives the sunspot level of each month of the archive. A row says
+    that the place was heard in the destination (side station) or heard it (side skimmer) in that month of the
+    year, at that sunspot level, the days added over the years.
+      form days: side, place, dest, utc_hour, level, days. The fewest days asked of an hour stay a choice of
+                 whoever reads the table.
+      form mask: side, place, dest, level, hours. The 24 UTC hours are folded into six hexadecimal digits (bit 0
+                 is 00 UTC); only the hours seen on min_days or more are kept, and the days are gone.
+    The files are written the same byte for byte whenever the data are the same.
+    """
+    import gzip
+
+    import duckdb
+
+    if form not in PLACE_FORMS:
+        raise ValueError(f"form is one of {', '.join(PLACE_FORMS)}")
+    con = duckdb.connect()
+    con.execute(f"""
+        CREATE TABLE t AS
+        SELECT p.side, p.place, p.dest, p.month, p.utc_hour, l.level, sum(p.days)::INTEGER AS days
+        FROM read_parquet('{Path(places).as_posix()}') p
+        JOIN read_csv('{Path(levels).as_posix()}') l ON l.year = p.year AND l.month = p.month
+        WHERE p.band = ? AND p.dest IS NOT NULL AND p.dest <> ''
+        GROUP BY ALL""", [band])
+    if form == "days":
+        head = "side,place,dest,utc_hour,level,days"
+        query = "SELECT side, place, dest, utc_hour, level, days FROM t WHERE month = ? AND days >= ? ORDER BY ALL"
+    else:
+        head = "side,place,dest,level,hours"
+        query = ("SELECT side, place, dest, level, printf('%06x', sum(1 << utc_hour)::INTEGER) FROM t "
+                 "WHERE month = ? AND days >= ? GROUP BY ALL ORDER BY ALL")
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    done = {"rows": 0, "bytes": 0, "files": 0}
+    for month in range(1, 13):
+        rows = con.execute(query, [month, min_days]).fetchall()
+        text = head + "\n" + "".join(",".join(str(cell) for cell in row) + "\n" for row in rows)
+        path = folder / f"{band}-{month:02d}.csv.gz"
+        with path.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as packed:
+            packed.write(text.encode("utf-8"))
+        done["rows"] += len(rows)
+        done["bytes"] += path.stat().st_size
+        done["files"] += 1
+    con.close()
+    return done
 
 
 def _observed_order(line: str):

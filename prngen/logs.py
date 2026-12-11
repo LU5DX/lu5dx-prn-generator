@@ -154,6 +154,46 @@ def collect(year: int, mode: str, pattern: str = ARGENTINA, delay: float = 0.2, 
     return counts, read
 
 
+# Letters and digits, with parts set off by strokes: what a log holds when a line was damaged is left out.
+_CALLSIGN = re.compile(r"[A-Z0-9]+(?:/[A-Z0-9]+)*", re.ASCII)
+
+
+def parse_worked(text: str):
+    """Yield (callsign worked, CQ zone it gave) for every well-formed QSO line of a CQ WW log."""
+    for line in text.splitlines():
+        if not line.startswith("QSO:"):
+            continue
+        parts = line.split()
+        try:
+            call, zone = parts[8].upper(), int(parts[10])
+        except (IndexError, ValueError):
+            continue
+        if (1 <= zone <= 40 and _CALLSIGN.fullmatch(call) and any(c.isdigit() for c in call)
+                and any(c.isalpha() for c in call)):
+            yield call, zone
+
+
+def collect_worked(year: int, mode: str, pattern: str = ARGENTINA, delay: float = 0.2, progress=None):
+    """The zone every station worked gave, from the CQ WW logs whose file name matches pattern.
+
+    Returns (Counter keyed by (callsign, zone), number of logs read). This is the raw material of the table of
+    country prefix to CQ zone; the callsigns themselves go no further than a work file.
+    """
+    wanted = re.compile(pattern, re.I)
+    names = [n for n in list_logs(year, mode, "cqww") if wanted.search(n)]
+    counts, read = Counter(), 0
+    for done, name in enumerate(names, 1):
+        try:
+            counts.update(parse_worked(_get(f"{CONTESTS['cqww']}/{year}{mode}/{name}")))
+            read += 1
+        except NotPublished:
+            pass
+        if progress:
+            progress(done, len(names), name)
+        time.sleep(delay)
+    return counts, read
+
+
 def parse_years(items) -> list[int]:
     """["2005-2008", "2012"] -> [2005, 2006, 2007, 2008, 2012]"""
     years = []

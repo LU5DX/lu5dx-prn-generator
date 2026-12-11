@@ -1,5 +1,5 @@
-"""Command line: prngen generate | generate-batch | parse | weigh | combine | compare | fom | logs | rbn-fetch |
-rbn-parquet | rbn-openings | rbn-signal | rbn-observed | rbn-sql | rbn-locate."""
+"""Command line: prngen generate | generate-batch | parse | weigh | combine | compare | fom | logs | log-zones | rbn-fetch |
+rbn-parquet | rbn-openings | rbn-signal | rbn-places | rbn-observed | rbn-sql | rbn-locate."""
 
 import argparse
 import csv
@@ -269,6 +269,53 @@ def cmd_logs(args):
                 print(f"{year} {mode:>3}" + "".join(f"{n or '.':>7}" for n in row))
 
 
+def cmd_log_zones(args):
+    from collections import Counter
+    out = Path(args.out)
+    parts = out.with_suffix(".parts")   # one file per year and mode already read, so a run that fails can go on
+    parts.mkdir(parents=True, exist_ok=True)
+    logs_read = 0
+    for year in contest_logs.parse_years(args.year):
+        for mode in args.mode:
+            label, part = f"{year} {mode}", parts / f"{year}-{mode}.csv"
+            if part.is_file() and not args.fresh:
+                print(f"{label}: already read")
+                continue
+
+            def progress(count, total, name, label=label):
+                print(f"\r{label}: {count}/{total} logs", end="", flush=True)
+
+            try:
+                found, read = contest_logs.collect_worked(year, mode, args.pattern, progress=progress)
+            except contest_logs.NotPublished:
+                print(f"{label}: not published")
+                continue
+            except OSError as error:
+                sys.exit(f"\nSTOPPED, the network failed: {label}: {error}\n"
+                         f"The years and modes already read are kept: run the command again to go on")
+            temporary = part.with_suffix(".tmp")
+            with temporary.open("w", newline="") as handle:
+                handle.write("call,zone,qsos\n")
+                for (call, zone), qsos in sorted(found.items()):
+                    handle.write(f"{call},{zone},{qsos}\n")
+            temporary.replace(part)
+            logs_read += read
+            print(f"\r{label}: {read} logs, {len(found)} callsign and zone pairs")
+    counts = Counter()
+    for part in sorted(parts.glob("*.csv")):
+        with part.open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                counts[(row["call"], int(row["zone"]))] += int(row["qsos"])
+    if not counts:
+        sys.exit("no log matched")
+    with out.open("w", newline="") as handle:
+        handle.write("call,zone,qsos\n")
+        for (call, zone), qsos in sorted(counts.items()):
+            handle.write(f"{call},{zone},{qsos}\n")
+    print(f"{out}: {len(counts):,d} rows, {len({call for call, _ in counts}):,d} callsigns, "
+          f"from {len(list(parts.glob('*.csv')))} years and modes ({logs_read} logs read in this run)")
+
+
 def cmd_rbn_fetch(args):
     folder = Path(args.data)
     total = new = 0
@@ -427,6 +474,86 @@ def cmd_rbn_openings(args):
         rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
         print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB", flush=True)
     print(f"{time.perf_counter() - started:.0f} s")
+
+
+def cmd_rbn_observed_places(args):
+    try:
+        import duckdb  # noqa: F401
+    except ImportError:
+        sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    for path, hint in ((args.places, "rbn-places"), (args.levels, "rbn-observed")):
+        if not Path(path).is_file():
+            sys.exit(f"no {path}: {hint} comes first")
+    started = time.perf_counter()
+    for band in args.band:
+        done = rbn.observed_places(args.places, args.levels, args.out, band=band, form=args.form,
+                                   min_days=args.min_days)
+        print(f"{band}  {args.form}  {args.min_days} days or more: {done['rows']:,d} rows in {done['files']} files, "
+              f"{done['bytes'] / 1e6:.1f} MB packed", flush=True)
+    print(f"{args.out}: {time.perf_counter() - started:.0f} s")
+
+
+def cmd_rbn_places(args):
+    try:
+        import duckdb
+    except ImportError:
+        sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from . import places
+    for path, hint in ((args.stations, "the table of station places"), (args.grids, "rbn-locate"),
+                       (args.skimmers, "the list of skimmers"), (args.signal, "rbn-signal")):
+        if not Path(path).is_file():
+            sys.exit(f"no {path}: {hint} comes first")
+    sources = sorted(Path(args.parquet).glob("year=*/*.parquet"))
+    if not sources:
+        sys.exit(f"no Parquet files under {args.parquet}: run rbn-parquet first")
+    if args.only:
+        sources = [s for s in sources if s.stem in args.only]
+    work = Path(args.work)
+    try:
+        assigner = places.Assigner()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    if not assigner.zones:
+        sys.exit(f"no {places.PREFIX_ZONES}: python -m prngen.cli rbn-sql --file queries/prefix-zones.sql")
+    counts = places.write_assignments(work / "assigned", args.stations, args.grids, args.skimmers, assigner)
+    print("with a destination: " + ", ".join(f"{have:,d} of {total:,d} {name}" for name, (have, total) in counts.items()),
+          flush=True)
+    jobs = max(1, args.jobs)
+    threads = max(1, (os.cpu_count() or 4) // jobs)
+    todo = [{"source": str(s), "target": str(work / s.name), "assignments": str(work / "assigned"),
+             "signal": args.signal, "grids": args.grids, "min_skimmers": args.min_skimmers,
+             "window": args.window * 60, "khz": args.khz, "temp": str(work / "_tmp"), "threads": threads,
+             "memory": args.memory}
+            for s in sources if args.fresh or args.only or not (work / s.name).is_file()]
+    todo.sort(key=lambda job: -Path(job["source"]).stat().st_size)
+    started = time.perf_counter()
+    print(f"{len(todo)} months to do, {jobs} at a time, {threads} threads each", flush=True)
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        for n, future in enumerate(as_completed([pool.submit(rbn.places_job, job) for job in todo]), 1):
+            name, done = future.result()
+            print(f"{n:3d}/{len(todo)}  {name}  {done['read']:>10,d} spots  {done['wrong']:>8,d} wrong copies  "
+                  f"{done['counted']:>10,d} counted  {done['rows']:>9,d} rows  took {done['seconds']:5.0f} s, "
+                  f"{(time.perf_counter() - started) / 60:5.1f} min so far", flush=True)
+    if args.only:
+        for job in todo:
+            size = Path(job["target"]).stat().st_size
+            sides = duckdb.sql(f"SELECT side, count(*), count(DISTINCT place), count(DISTINCT dest), sum(spots) "
+                               f"FROM read_parquet('{Path(job['target']).as_posix()}') GROUP BY side ORDER BY side").fetchall()
+            print(f"{Path(job['target']).name}: {size / 1e6:.2f} MB; " + "; ".join(
+                f"{side}: {rows:,d} rows, {n_places:,d} places, {n_dest} destinations, {spots:,d} spots"
+                for side, rows, n_places, n_dest, spots in sides))
+        return
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+    con.execute(f"SET temp_directory = '{(work / '_tmp').as_posix()}'")
+    con.execute(f"COPY (SELECT * FROM read_parquet('{(work / '*.parquet').as_posix()}') "
+                f"ORDER BY side, band, place, dest, year, month, utc_hour) "
+                f"TO '{out.as_posix()}' (FORMAT parquet, COMPRESSION zstd)")
+    rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
+    print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB; "
+          f"{time.perf_counter() - started:.0f} s")
 
 
 def cmd_rbn_signal(args):
@@ -680,6 +807,15 @@ def main(argv=None):
     lg.add_argument("--zone", type=int, nargs="+", help="also print a table by UTC hour for these CQ zones")
     lg.set_defaults(func=cmd_logs)
 
+    lz = sub.add_parser("log-zones", help="the CQ zone given by every station worked in the CQ WW public logs")
+    lz.add_argument("--year", nargs="+", required=True, help="years or ranges, for example 2021-2025")
+    lz.add_argument("--mode", nargs="+", choices=("cw", "ph"), default=["cw", "ph"])
+    lz.add_argument("--pattern", default=contest_logs.ARGENTINA,
+                    help="regular expression on the log file name (default: Argentine prefixes)")
+    lz.add_argument("--out", default="out/call-zones.csv", help="callsign, zone, QSOs: a work file, not for the repository")
+    lz.add_argument("--fresh", action="store_true", help="read again the years and modes already read")
+    lz.set_defaults(func=cmd_log_zones)
+
     rf = sub.add_parser("rbn-fetch", help="download Reverse Beacon Network daily files (kept on disk, resumable)")
     rf.add_argument("first", help="first day, YYYY-MM-DD")
     rf.add_argument("last", help="last day, YYYY-MM-DD")
@@ -732,6 +868,34 @@ def main(argv=None):
     rg.add_argument("--factor", type=float, default=4.0, help="times the background the spots must exceed")
     rg.add_argument("--min-spots", type=int, default=2, help="spots a month and hour needs to count at all")
     rg.set_defaults(func=cmd_rbn_signal)
+
+    rp = sub.add_parser("rbn-places", help="summarise the confirmed spots of 80 m and 160 m by place and destination")
+    rp.add_argument("--parquet", default="out/rbn-parquet")
+    rp.add_argument("--work", default="out/rbn-places", help="one result per month is kept here, so the run can resume")
+    rp.add_argument("--out", default="out/rbn-places.parquet")
+    rp.add_argument("--stations", default="out/station-grids.csv", help="dx, pfx, place, level, lat, lon: where the stations are")
+    rp.add_argument("--grids", default="out/skimmer-grids.csv", help="locators of the skimmers, from rbn-locate")
+    rp.add_argument("--skimmers", default="out/skimmers.csv", help="de, pfx: the country of each skimmer")
+    rp.add_argument("--signal", default="out/rbn-signal.parquet", help="from rbn-signal")
+    rp.add_argument("--jobs", type=int, default=3, help="months worked on at the same time")
+    rp.add_argument("--memory", type=float, default=12.0, help="memory each of them may use, GB; beyond it, disk")
+    rp.add_argument("--only", action="append", metavar="YYYY-MM",
+                    help="do just this month (repeatable) and do not build the table: to try a change or time it")
+    rp.add_argument("--min-skimmers", type=int, default=2)
+    rp.add_argument("--window", type=int, default=10, help="minutes, as in rbn-openings")
+    rp.add_argument("--khz", type=float, default=0.3, help="as in rbn-openings")
+    rp.add_argument("--fresh", action="store_true", help="redo the months already summarised")
+    rp.set_defaults(func=cmd_rbn_places)
+
+    ob = sub.add_parser("rbn-observed-places", help="write the hours observed by place and destination, one packed file per month")
+    ob.add_argument("--places", default="out/rbn-places.parquet", help="from rbn-places")
+    ob.add_argument("--levels", default="data/ssn-levels.csv", help="the sunspot level of each month, from rbn-observed")
+    ob.add_argument("--out", required=True, help="folder for the files, <band>-<month>.csv.gz")
+    ob.add_argument("--band", nargs="+", default=["80m"], choices=list(rbn.LOW_BANDS))
+    ob.add_argument("--form", default="days", choices=list(rbn.PLACE_FORMS),
+                    help="days keeps the days of every hour; mask folds the 24 hours into one row and drops them")
+    ob.add_argument("--min-days", type=int, default=1, help="keep the hours seen on this many days or more")
+    ob.set_defaults(func=cmd_rbn_observed_places)
 
     rb = sub.add_parser("rbn-observed", help="write the hours observed open on 80 m, by sunspot level, for the generator")
     rb.add_argument("--origin", required=True, help="name of the origin in the table, for example LU")

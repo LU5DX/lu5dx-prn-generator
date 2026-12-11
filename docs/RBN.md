@@ -16,6 +16,8 @@ the RBN community. Pending: write to them when there is something to show.
 | Signal | `prngen rbn-signal` | `out/rbn-signal.parquet`: 10,725,234 months and hours, by country of both ends | 16 s |
 | Observed hours | `prngen rbn-observed --origin LU --prefix LU CX` | `data/observed-80m.csv`: 2,424 rows, 38 kB, in the repository; `data/ssn-levels.csv` | under a second |
 | Skimmers | `prngen rbn-locate` | `out/skimmer-grids.csv`: locator of the skimmers behind 98 % of the spots | 10 min, with HamQTH |
+| Places | `prngen rbn-places` | `out/rbn-places.parquet`: 80 m and 160 m by place and destination, 27,055,918 rows, 67 MB | 7 min |
+| Observed hours by place | `prngen rbn-observed-places --out <folder>` | One packed file per band and month: 9.1 MB for 80 m and 4.0 MB for 160 m with the hours folded | 11 s |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so
 the local copy is for speed and to avoid asking the RBN server for the same files again.
@@ -748,6 +750,96 @@ Licensing System, https://www.fcc.gov/uls/transactions/daily-weekly; `queries/k-
 - Both directions of a path can therefore be used for a destination: a station heard is assigned to it by its
   callsign, by its state, or by its country and CQ zone.
 
+### From stations and skimmers to places and destinations (2026-12-11)
+
+Every confirmed spot of 80 m and 160 m has two ends, and each end is given a place and a destination, so a spot
+counts twice: for the place of the station, heard in the destination of the skimmer, and for the square of the
+skimmer, hearing the destination of the station.
+
+**Where a station is**, in three levels; the table records which one each point comes from:
+
+| Level | From | Callsigns | Spots of 80 m and 160 m |
+|---|---|---|---|
+| Locator | Callbook: HamQTH and HamDB | 21,425 | 76.8 % |
+| Region | A rule on the callsign, the licence database of the FCC, or a list of stations by prefecture | 125,636 | 4.3 % |
+| Country | Nothing else known: the centre of the located stations of that country | the rest | 18.8 % |
+
+- Callbook data from HamQTH (https://www.hamqth.com) and HamDB (https://hamdb.org); licence data of the United
+  States from the Universal Licensing System of the FCC. Only the callsign, the locator and the state are read.
+  The lookups and the table of callsigns are not part of the repository; what is published keeps squares and
+  counts, no callsign.
+- Looked up: the callsigns heard on 80 m or 160 m on 30 days or more (29,301). 72.8 % of them were located, with
+  85.0 % of the spots of that group.
+- The coordinates come from the locator, never from the latitude and longitude a callbook gives next to it: in
+  17 % of the answers of one of them the two are more than 100 km apart.
+- Region by rule: the digit and the first letter of the suffix in Russia (the federal subject, placed at its
+  capital: median 30 km from the locator where both are known, 91 % within 300 km), the digit in China, Canada,
+  Australia, Brazil, Chile and Indonesia, the first letter of the suffix in Argentina, the prefecture in Japan
+  (median 25 km from the locator).
+- 1,852 places in all: 1,467 squares, 194 regions and 191 countries.
+
+**Does a region or a country fit in the radius?** A station known only by region or country says little about a
+single square unless the whole region is small. The measure: the distance that holds 90 % of the located
+stations of that region or country, taken from their centre. With fewer than 5 located stations there is no
+measure.
+
+| | Places | With a measure | Within 250 km | Within 500 km |
+|---|---|---|---|---|
+| Regions | 194 | 112 | 60 | 80 |
+| Countries | 191 | 86 | 40 | 57 |
+
+- Examples: Moscow 36 km, the Czech Republic 190, England 228, Germany 352; the United States 3,049, Brazil 2,116.
+- A region or a country counts as evidence for an origin only when it fits within the radius in use. For
+  assigning a destination it always counts.
+
+**Which destination a place belongs to.** A country divided into several destinations lists them in
+`data/country-destinations.csv`, and a point goes to the nearest of its own country's, never to a neighbour's
+however near. Every other country goes to the row of its CQ zone. A station of a divided country known by country
+only gets no destination.
+
+**From country prefix to CQ zone** (`data/prefix-zones.csv`, `queries/prefix-zones.sql`). The zone is the one
+most stations of that prefix gave in the CQ WW public logs: `prngen log-zones` reads the logs of Argentine
+stations of 2005 to 2025 (138,615 callsigns worked), and the archive says which prefix each callsign has. A
+prefix needs 5 callsigns to count.
+
+| | 80 m | 160 m |
+|---|---|---|
+| Prefixes with a zone | 224 of 304 | |
+| Spots of a country with no reliable zone | 0.21 % | 0.22 % |
+| Countries behind them | 125 | 116 |
+
+- With the logs of 2021 to 2025 alone the same shares were 0.78 % and 0.83 %.
+- What is left is mostly places put on the air for a few days. Seven countries with stations of their own are one
+  callsign short of the five: Algeria, the British bases in Cyprus, Brunei, Sao Tome and Principe, the Republic
+  of the Congo, Somalia and Cocos Island. Logs from Europe would settle them; not done, for 0.2 % of the spots.
+- The stations of a country with no zone get no destination and add hours to nobody.
+
+**The pass** (`prngen rbn-places`): the same cleaning as `rbn-openings` on the two bands only, kept where the
+table of signal has that month and hour for the pair of countries.
+
+| | |
+|---|---|
+| Months | 215, in 7 minutes |
+| With a destination | 147,040 of 147,061 placed stations, 211 countries, 1,200 of 1,203 skimmers |
+| Result | `out/rbn-places.parquet`: 27,055,918 rows, 67 MB |
+
+Columns: `side` (`station` or `skimmer`: whose place the row is about), `band`, `place` (a square, `R:` and a
+region, or `C:` and a country), `dest`, `year`, `month`, `utc_hour`, `spots`, `days`, `stations`, `skimmers`.
+
+**The table for the generator** (`prngen rbn-observed-places`): place, destination, month of the year, UTC hour
+and sunspot level, the days added over the years, one packed file per band and month. Measured in two forms
+(`queries/places-size.sql` and `queries/places-size-compact.sql` count the rows beforehand):
+
+| Form | 80 m | 160 m |
+|---|---|---|
+| One row per hour, with its days | 11,441,638 rows, 37.9 MB | 5,185,647 rows, 16.7 MB |
+| The 24 hours folded into one row | 1,978,808 rows, 9.1 MB | 870,747 rows, 4.0 MB |
+
+- The folded form is the one for the repository. The fewest days asked of an hour are then fixed when the table
+  is written; writing it again takes seconds.
+- About 39 % of the rows with hours stand on a single day, and 57 % on fewer than three. Which minimum to ask is
+  not chosen yet: it comes out of the validation.
+
 ## What is still to be handled
 
 - Done since this section was first written: wrongly copied callsigns ("Wrong copies"), what is left of them
@@ -763,7 +855,7 @@ Licensing System, https://www.fcc.gov/uls/transactions/daily-weekly; `queries/k-
   uses the SNR.
 - A spot needs a station calling CQ on CW at one end and a skimmer at the other. Few Argentine stations do that on
   80 m and 160 m and there are few skimmers outside Europe and North America, so the counts are a floor.
-- The stations heard are placed by their country only. For a large country as origin that is worked around by
-  taking the path the other way, with the skimmer at that end.
+- The stations heard were placed by their country only until 2026-12-11; see "From stations and skimmers to
+  places and destinations".
 - Months of contests weigh more than the rest, and the network grew over the years: to correct before a count is
   read as "how often".

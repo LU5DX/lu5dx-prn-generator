@@ -47,6 +47,16 @@ in GitHub Actions.
   signals arrive. It matters little for what the files are for: stations on 160 m use verticals, which radiate
   low whatever is done, and nobody chooses the height of a horizontal antenna a wavelength or two up on that
   band. What can be given, from the archive alone, is when the band opens towards each destination.
+- Rows of the file (2026-12-10): the `.PRN` goes from 1 to 70 degrees, not to 35, and the percentages of each
+  column are worked out over the 70 rows. N6BV's files are made that way: rows 1 to 70, each column adding up to
+  100 over all of them; six of his seven LU files have nothing above 27 degrees, and the one towards South
+  America has 16 to 73 % of each column above 35. Renormalising over 1 to 35, as the generator does today, makes
+  an antenna look better towards a near destination than it is, because the figure of merit adds rows 1 to 35
+  without dividing by what is in them. **Not done yet, and required before the full run of every origin.** With it:
+  - the comparison with N6BV stays on rows 1 to 35;
+  - the Terrain Analyzer has to read files of 70 rows and keep reading those of 35;
+  - to check before writing it: what the Terrain Analyzer's parser does today with a file of 70 rows, and how
+    many modes are still left out, above 70 degrees, from GF05 towards Uruguay and Cordoba.
 - VOACAP runs in GitHub Actions (`.github/workflows/generate.yml`), not on my PC. WSL is an alternative only.
 - Method 25, every mode. Method 30 beyond 10,000 km uses the long-path model and reports a fixed set of angles;
   Method 22 keeps only the most reliable mode, always the lowest angle.
@@ -205,7 +215,8 @@ First square with the list, GF05 (`--snr 10`): 145 points computed, none failed,
   Middle East and the eastern Mediterranean, Hawaii, northern and eastern Australia. The known failure of the
   model, now destination by destination; the rule for 80 m is what fills them.
 - 80 m towards a single zone stands on little: 87 modes towards Western Europe against some 2,800 on 20 m.
-- Known limit of the format: the rows end at 35 degrees, and at short distances the angles are above that. From
+- Known limit of the format as it is today (rows to 70 degrees are decided, see "Decisions taken"): the rows
+  end at 35 degrees, and at short distances the angles are above that. From
   GF05, Uruguay (260 km) opens on every band and every angle is above 35 degrees, so the file is empty; Cordoba
   (600 km) is empty from 17 m to 10 m and keeps 27 % of its modes on 80 m. A destination point within 100 km of
   the origin is not computed at all (Buenos Aires from GF05). Very high angles to a very near place: the empty
@@ -284,6 +295,19 @@ Still to do:
      seven regions of the first runs. To do: the same table keyed by the destinations of
      `data/destinations.csv`, with each destination given its skimmers by zone or by locator, and by origins
      other than a country.
+   - Places and destinations (2026-12-11, [RBN.md](RBN.md)): every station and skimmer of 80 m and 160 m has a
+     place (locator, region or country) and a destination; `rbn-places` summarises the archive by both, and
+     `rbn-observed-places` writes the hours by place, destination, month and sunspot level. Decided: a square
+     takes the hours of the places within a radius (500 km unless told otherwise), a region or a country counts
+     only when it fits in that radius, and with nothing within it the model stands alone. The table goes to the
+     repository with the hours folded, one file per band and month. To do: the rule in the generator reading
+     that table, and the validation (two squares, 250 and 500 km, a minimum of 1, 2 and 3 days) from which the
+     radius and the minimum of days are chosen.
+   - Left for later in the table of zones: seven countries with stations of their own are one callsign short of
+     the five a prefix needs to get a CQ zone (7X, ZC4, V8, S9, TN, T5, TI9; four each). Their stations get no
+     destination meanwhile. The logs read so far are those of Argentine stations; a run of `log-zones` with the
+     logs of a European country (`--pattern`) would settle them. All the countries with no reliable zone
+     together are 0.21 % of the spots of 80 m and 0.22 % of 160 m.
    - To check later: how much the wrong copies weigh in the RBN data of 40 m to 10 m. The validation of the
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years

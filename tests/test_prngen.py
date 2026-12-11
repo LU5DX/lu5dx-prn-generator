@@ -10,6 +10,7 @@ from prngen import batch
 from prngen import destinations
 from prngen import logs as contest_logs
 from prngen import observed as observations
+from prngen import places
 from prngen import rbn
 from prngen import sunspots
 from prngen.locator import locator_to_latlon
@@ -372,6 +373,16 @@ class LogsTest(unittest.TestCase):
             ("80m", "2025-11-30", 9, 13, 25),
         ])
 
+    def test_zone_of_the_station_worked(self):
+        text = ("QSO: 14000 CW 2024-11-23 0001 LU0ZZZ 599 13 JA0ZZZ 599 25\n"
+                "QSO:  3505 CW 2024-11-23 0900 LU0ZZZ 599 13 dl0zzz/p 599 14\n"
+                "QSO:  3505 CW 2024-11-23 0901 LU0ZZZ 599 13 DL0ZZZ 599 99\n"     # no such zone
+                "QSO:  3505 CW 2024-11-23 0902 LU0ZZZ 599 13 ?? 599 14\n"          # not a callsign
+                "QSO:  3505 CW 2024-11-23 0902 LU0ZZZ 599 13 SM0ZZZ\ufffd\ufffd 599 14\n"  # a damaged line
+                "QSO:  3505 CW 2024-11-23 0902 LU0ZZZ 599 13 DL0ZZZ/ 599 14\n"     # a stroke with nothing after it
+                "X-QSO: 3505 CW 2024-11-23 0903 LU0ZZZ 599 13 G0ZZZ 599 14\nbroken\n")
+        self.assertEqual(list(contest_logs.parse_worked(text)), [("JA0ZZZ", 25), ("DL0ZZZ/P", 14)])
+
     def test_zone_from_prefix(self):
         zone = contest_logs.zone_of_call
         self.assertEqual([zone(c) for c in ("LU0ZZZ", "L33M", "JA0ZZZ", "7K0ZZZ", "K0ZZ", "AA0ZZ", "W0ZZZ", "VE0ZZ")],
@@ -524,6 +535,105 @@ class RbnParquetTest(unittest.TestCase):
                               f"GROUP BY ALL ORDER BY dx_pfx").fetchall()
             self.assertEqual(rows, [("ES", "EU", 20, 3), ("LU", "NA", 3, 2)])
 
+    def test_observed_hours_by_place(self):
+        import gzip, tempfile
+        try:
+            import duckdb
+        except ImportError:
+            self.skipTest("needs duckdb")
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            duckdb.sql(f"""COPY (SELECT * FROM (VALUES
+                ('station', '80m', 'GF05', 'Z14', 2014, 3, 0, 9, 2, 1, 2),
+                ('station', '80m', 'GF05', 'Z14', 2015, 3, 0, 4, 1, 1, 2),
+                ('station', '80m', 'GF05', 'Z14', 2014, 3, 23, 2, 1, 1, 2),
+                ('station', '80m', 'GF05', 'Z14', 2020, 3, 0, 5, 1, 1, 2),
+                ('skimmer', '80m', 'JO50', 'LU-BUE', 2020, 3, 1, 5, 1, 1, 2),
+                ('skimmer', '80m', 'JO50', '', 2020, 3, 2, 5, 1, 1, 2),
+                ('skimmer', '160m', 'JO50', 'LU-BUE', 2020, 4, 1, 5, 1, 1, 2)
+                ) v(side, band, place, dest, year, month, utc_hour, spots, days, stations, skimmers))
+                TO '{(folder / "places.parquet").as_posix()}' (FORMAT parquet)""")
+            (folder / "levels.csv").write_text("year,month,smoothed,old_scale,level\n"
+                                               "2014,3,110,77,75\n2015,3,100,70,75\n2020,3,3,2,5\n2020,4,3,2,5\n")
+
+            def read(name):
+                with gzip.open(folder / name, "rt") as handle:
+                    return handle.read().splitlines()
+
+            done = rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "d")
+            self.assertEqual((done["rows"], done["files"]), (4, 12))
+            self.assertEqual(read("d/80m-03.csv.gz"), ["side,place,dest,utc_hour,level,days", "skimmer,JO50,LU-BUE,1,5,1",
+                                                       "station,GF05,Z14,0,5,1", "station,GF05,Z14,0,75,3",
+                                                       "station,GF05,Z14,23,75,1"])
+            self.assertEqual(read("d/80m-04.csv.gz"), ["side,place,dest,utc_hour,level,days"])
+            first = (folder / "d/80m-03.csv.gz").read_bytes()
+            rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "d")
+            self.assertEqual((folder / "d/80m-03.csv.gz").read_bytes(), first)
+            rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "m", form="mask")
+            self.assertEqual(read("m/80m-03.csv.gz")[1:], ["skimmer,JO50,LU-BUE,5,000002", "station,GF05,Z14,5,000001",
+                                                           "station,GF05,Z14,75,800001"])
+            done = rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "m2", form="mask",
+                                       min_days=2)
+            self.assertEqual((done["rows"], read("m2/80m-03.csv.gz")[1:]), (1, ["station,GF05,Z14,75,000001"]))
+            done = rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "t", band="160m")
+            self.assertEqual((done["rows"], read("t/160m-04.csv.gz")[1:]), (1, ["skimmer,JO50,LU-BUE,1,5,1"]))
+
+    def test_places_by_side_gated_by_signal(self):
+        import tempfile, zipfile
+        head = "callsign,de_pfx,de_cont,freq,band,dx,dx_pfx,dx_cont,mode,db,date,speed,tx_mode\n"
+        lines = [  # an Argentine station heard in Japan at 09 UTC by two skimmers: signal
+                 "JA0ZZZ,JA,AS,3512.1,80m,LU0ZZZ,LU,SA,CQ,7,2024-02-29 09:15:00,26,CW",
+                 "JA1ZZZ,JA,AS,3512.1,80m,LU0ZZZ,LU,SA,CQ,9,2024-02-29 09:16:00,26,CW",
+                 # another one, with no place of its own, heard there too
+                 "JA0ZZZ,JA,AS,3520.0,80m,LU9ZZX,LU,SA,CQ,7,2024-02-29 09:30:00,26,CW",
+                 "JA1ZZZ,JA,AS,3520.0,80m,LU9ZZX,LU,SA,CQ,9,2024-02-29 09:31:00,26,CW",
+                 # the first one in Germany at 15 UTC: confirmed, but the table of signal does not have that hour
+                 "DL0ZZZ,DL,EU,3512.1,80m,LU0ZZZ,LU,SA,CQ,5,2024-02-29 15:15:00,26,CW",
+                 "DL1ZZZ,DL,EU,3512.1,80m,LU0ZZZ,LU,SA,CQ,5,2024-02-29 15:16:00,26,CW",
+                 # a Japanese station heard by a skimmer in Uruguay and one in Japan, on 160 m
+                 "CX0ZZZ,CX,SA,1822.0,160m,JA5ZZZ,JA,AS,CQ,5,2024-02-28 10:05:00,26,CW",
+                 "JA0ZZZ,JA,AS,1822.0,160m,JA5ZZZ,JA,AS,CQ,25,2024-02-28 10:06:00,26,CW",
+                 # 20 m is not a band of this table
+                 "JA0ZZZ,JA,AS,14012.0,20m,LU0ZZZ,LU,SA,CQ,7,2024-02-29 09:15:00,26,CW",
+                 "JA1ZZZ,JA,AS,14012.0,20m,LU0ZZZ,LU,SA,CQ,9,2024-02-29 09:16:00,26,CW"]
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            data, out = folder / "rbn", folder / "parquet"
+            (data / "2024").mkdir(parents=True)
+            with zipfile.ZipFile(data / "2024" / "20240229.zip", "w") as archive:
+                archive.writestr("20240229.csv", head + "\n".join(lines) + "\n")
+            rbn.month_to_parquet(data, out, 2024, 2, out / "_work")
+            (folder / "station-grids.csv").write_text("dx,pfx,place,level,lat,lon,source\n"
+                                                      "LU0ZZZ,LU,GF05,locator,-34.5,-59.0,book\n"
+                                                      "JA5ZZZ,JA,R:JA:Kagawa,region,34.34,134.04,file\n")
+            (folder / "grids.csv").write_text("de,base,grid,lat,lon,source\nJA0ZZZ,JA0ZZZ,PM96AA,36.5,139.0,rbn\n"
+                                              "JA1ZZZ,JA1ZZZ,PM95AA,35.5,139.0,rbn\nCX0ZZZ,CX0ZZZ,GF15AA,-34.5,-57.0,rbn\n"
+                                              "DL0ZZZ,DL0ZZZ,JO50AA,50.5,11.0,rbn\nDL1ZZZ,DL1ZZZ,JO51AA,51.5,11.0,rbn\n")
+            (folder / "skimmers.csv").write_text("de,pfx,cont,spots\nJA0ZZZ,JA,AS,9\nJA1ZZZ,JA,AS,9\nCX0ZZZ,CX,SA,9\n"
+                                                 "DL0ZZZ,DL,EU,9\nDL1ZZZ,DL,EU,9\n")
+            duckdb.sql("COPY (SELECT * FROM (VALUES ('80m', 'LU', 'JA', 2, 9, true), ('80m', 'LU', 'DL', 2, 15, false), "
+                       "('160m', 'JA', 'CX', 2, 10, true), ('160m', 'JA', 'JA', 2, 10, true), ('20m', 'LU', 'JA', 2, 9, true)) "
+                       f"t(band, dx_pfx, de_pfx, month, utc_hour, signal)) TO '{(folder / 'signal.parquet').as_posix()}' (FORMAT parquet)")
+            assigner = places.Assigner(zones={"JA": 25, "DL": 14, "LU": 13, "CX": 13})
+            counts = places.write_assignments(folder / "assigned", folder / "station-grids.csv", folder / "grids.csv",
+                                              folder / "skimmers.csv", assigner)
+            self.assertEqual((counts["stations"], counts["skimmers"]), ((2, 2), (5, 5)))
+            target = folder / "places" / "2024-02.parquet"
+            done = rbn.month_places(rbn.parquet_path(out, 2024, 2), target, folder / "assigned",
+                                    folder / "signal.parquet", folder / "grids.csv")
+            self.assertEqual((done["read"], done["counted"]), (8, 8))        # the 20 m spots were never read
+            rows = duckdb.sql(f"SELECT side, band, place, dest, year, month, utc_hour, spots, days, stations, skimmers "
+                              f"FROM read_parquet('{target.as_posix()}') ORDER BY ALL").fetchall()
+            self.assertEqual(rows, [
+                ("skimmer", "160m", "GF15", "Z25", 2024, 2, 10, 1, 1, 1, 1),       # heard in Uruguay: a Japanese station
+                ("skimmer", "160m", "PM96", "Z25", 2024, 2, 10, 1, 1, 1, 1),
+                ("skimmer", "80m", "PM95", "LU-BUE", 2024, 2, 9, 1, 1, 1, 1),      # only the station with a place:
+                ("skimmer", "80m", "PM96", "LU-BUE", 2024, 2, 9, 1, 1, 1, 1),      # Argentina by country has no destination
+                ("station", "160m", "R:JA:Kagawa", "CX", 2024, 2, 10, 1, 1, 1, 1),
+                ("station", "160m", "R:JA:Kagawa", "Z25", 2024, 2, 10, 1, 1, 1, 1),
+                ("station", "80m", "C:LU", "Z25", 2024, 2, 9, 2, 1, 1, 2),         # no place of its own: its country
+                ("station", "80m", "GF05", "Z25", 2024, 2, 9, 2, 1, 1, 2)])
+
     def test_signal_stands_clear_of_the_background(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
@@ -584,6 +694,40 @@ class RbnParquetTest(unittest.TestCase):
                              ["origin,dest,month,utc_hour,ssn,days", "DL,OC,3,17,75,4", "LU,EU,1,2,5,8",
                               "LU,JA,5,9,5,3", "LU,JA,5,9,100,2", "LU,JA,10,10,100,4"])
             self.assertEqual(observations.hours_for("LU", "JA", target), {(5, 9, 5), (5, 9, 100), (10, 10, 100)})
+
+
+class PlacesTest(unittest.TestCase):
+    def test_destination_of_a_place(self):
+        a = places.Assigner(zones={"DL": 14, "CT": 14, "JA": 25, "XX": 99, "VP9": 5})
+        self.assertEqual(a.destination("CT", 38.7, -9.1), "Z14")              # Portugal: its zone, not the nearest point
+        self.assertEqual(a.destination("DL", level="country"), "Z14")
+        self.assertEqual(a.destination("K", 33.5, -86.8), "US-AL")            # a divided country: the nearest of its own
+        self.assertEqual(a.destination("K", 39.0, -98.0, "country"), "")      # the United States with no state
+        self.assertEqual(a.destination("K"), "")
+        self.assertEqual(a.destination("LU", -31.4, -64.2, "region"), "LU-COR")
+        self.assertEqual(a.destination("LU", -32.9, -56.2), "LU-BUE")         # never Uruguay, however near
+        self.assertEqual(a.destination("CX", level="country"), "CX")          # a country that is one destination
+        self.assertEqual(a.destination("UA9", 55.0, 82.9), "Z18")             # Novosibirsk
+        self.assertEqual(a.destination("UA", 55.8, 37.6), "Z16")
+        self.assertEqual(a.destination("VP9", 32.3, -64.8), "")               # zone 5 has no row of its own
+        self.assertEqual((a.destination("XX"), a.destination("QQ")), ("", ""))
+        with self.assertRaises(ValueError):
+            places.Assigner(zones={}, country_destinations={"K": ["US-AL", "NOWHERE"]})
+
+    def test_zones_need_enough_votes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "zones.csv"
+            path.write_text("pfx,zone,calls,share\nDL,14,900,0.99\nA3,16,3,0.333\nK,5,13656,0.393\n")
+            self.assertEqual(places.load_zones(path), {"DL": 14, "K": 5})
+            self.assertEqual(places.load_zones(path, min_votes=1)["A3"], 16)
+        self.assertEqual(places.load_zones(Path("no-such-file.csv")), {})
+
+    def test_squares(self):
+        self.assertEqual(places.square_center("GF05"), (-34.5, -59.0))
+        self.assertEqual([places.square_of(*p) for p in ((-34.6, -58.4), (35.69, 139.69), (50.5, 11.0), (89.9, 179.9))],
+                         ["GF05", "PM95", "JO50", "RR99"])
+        self.assertAlmostEqual(places.distance_km((-34.6, -58.4), (-34.9, -56.2)), 204, delta=5)
 
 
 class NodesTest(unittest.TestCase):
