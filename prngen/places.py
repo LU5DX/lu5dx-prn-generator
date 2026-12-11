@@ -95,7 +95,8 @@ def _number(text):
 def write_assignments(folder, stations, skimmer_grids, skimmers, assigner: Assigner) -> dict:
     """Write, for the pass over the archive, the destination of every station, country and skimmer.
 
-    stations: out/station-grids.csv (dx, pfx, place, level, lat, lon). skimmer_grids: de, grid (rbn-locate).
+    stations: out/station-grids.csv (dx, pfx, place, level, lat, lon and, optionally, dest: a destination that
+    stands instead of the nearest one). skimmer_grids: de, grid (rbn-locate).
     skimmers: de, pfx (rbn-sql). Three files go into folder: stations.csv (dx, place, dest), countries.csv (pfx,
     dest) and skimmers.csv (de, dest). Returns how many of each have a destination.
     """
@@ -108,7 +109,9 @@ def write_assignments(folder, stations, skimmer_grids, skimmers, assigner: Assig
         writer.writerow(["dx", "place", "dest"])
         total = placed = 0
         for row in csv.DictReader(source):
-            dest = assigner.destination(row["pfx"], _number(row["lat"]), _number(row["lon"]), row["level"])
+            dest = (row.get("dest") or "").strip().upper()   # set where the nearest one is known to be wrong
+            if dest not in assigner.destinations:
+                dest = assigner.destination(row["pfx"], _number(row["lat"]), _number(row["lon"]), row["level"])
             writer.writerow([row["dx"], row["place"], dest])
             total, placed = total + 1, placed + bool(dest)
         counts["stations"] = (placed, total)

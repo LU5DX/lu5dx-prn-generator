@@ -840,6 +840,45 @@ and sunspot level, the days added over the years, one packed file per band and m
 - About 39 % of the rows with hours stand on a single day, and 57 % on fewer than three. Which minimum to ask is
   not chosen yet: it comes out of the validation.
 
+### What a square takes from the places near it (2026-12-11, first measure)
+
+The rule of [WEIGHTING.md](WEIGHTING.md) with the hours by place, tried on two squares towards the 146
+destinations (`prngen observed-check`, on records saved by `generate`): GF05, with few skimmers and few located
+stations around, and JO50, in the middle of Germany. An added hour is a month, UTC hour and sunspot level that
+the model does not open and the observations do, added over the destinations. The model opens 44,514 of them
+from GF05 and 53,105 from JO50.
+
+| Square | Radius | Places lending hours | Added, 1 day | 2 days | 3 days |
+|---|---|---|---|---|---|
+| GF05 | 250 km | 4 | 2,348 | 1,303 | 628 |
+| GF05 | 500 km | 10 | 9,334 | 6,815 | 5,130 |
+| JO50 | 250 km | 11 | 8,915 | 6,184 | 4,646 |
+| JO50 | 500 km | 58 | 13,943 | 10,102 | 7,752 |
+
+- The days are those of one place and one side of the path, counted over every sunspot level. Counted level by
+  level, as first written, half of the hours that stood on a single day had two or more in all (51 % for GF05
+  at 500 km, 49 % for JO50), and the figures for 2 and 3 days were 4,220 and 2,301 for GF05 at 500 km. Days are
+  not added across places: the same day would be counted twice.
+- The radius matters far more where there is little around: from 250 to 500 km GF05 gets four times the hours,
+  JO50 1.6 times.
+- Against the table of the trial (Argentina and Uruguay as a whole), GF05 at 500 km and 1 day has 402 of the 526
+  observed hours towards Europe, 575 of 676 towards North America, 139 of 162 towards Japan, Korea and China and
+  94 of 193 towards Oceania; at 250 km, about a third. Nearly every hour it has was in that table already.
+- GF05 gets less than it should in this first measure: the Argentine stations placed by the letter of their
+  suffix were grouped by destination, the group around Buenos Aires spread over 629 km and so lent nothing. Each
+  province now has a point of its own in the table of rules, which is being reviewed and is not in the
+  repository yet; the measure is to be repeated with it.
+
+Squares of the world with at least one place lending hours, of 9,631 with land:
+
+| Radius | 1 day | 2 days | 3 days |
+|---|---|---|---|
+| 250 km | 3,955 (41 %) | 3,938 | 3,934 |
+| 500 km | 6,074 (63 %) | 6,067 | 6,066 |
+
+The rest keep the model alone. Not measured yet: how many different stations and skimmers stand behind the added
+hours of each square.
+
 ## What is still to be handled
 
 - Done since this section was first written: wrongly copied callsigns ("Wrong copies"), what is left of them

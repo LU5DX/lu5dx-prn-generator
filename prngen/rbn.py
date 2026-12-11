@@ -603,6 +603,8 @@ def observed_places(places: Path, levels: Path, folder: Path, *, band: str = "80
                  whoever reads the table.
       form mask: side, place, dest, level, hours. The 24 UTC hours are folded into six hexadecimal digits (bit 0
                  is 00 UTC); only the hours seen on min_days or more are kept, and the days are gone.
+    min_days counts the days of a place, side, destination, month and hour over every sunspot level: an hour seen
+    on one day at each of three levels has three days, and stays at those three levels.
     The files are written the same byte for byte whenever the data are the same.
     """
     import gzip
@@ -619,13 +621,19 @@ def observed_places(places: Path, levels: Path, folder: Path, *, band: str = "80
         JOIN read_csv('{Path(levels).as_posix()}') l ON l.year = p.year AND l.month = p.month
         WHERE p.band = ? AND p.dest IS NOT NULL AND p.dest <> ''
         GROUP BY ALL""", [band])
+    # The days an hour was seen on are counted over every sunspot level; the hour stays at the levels it was seen at.
+    con.execute("ALTER TABLE t ADD COLUMN total INTEGER")
+    con.execute("""UPDATE t SET total = s.total FROM (
+                       SELECT side, place, dest, month, utc_hour, sum(days) AS total FROM t GROUP BY ALL) s
+                   WHERE t.side = s.side AND t.place = s.place AND t.dest = s.dest AND t.month = s.month
+                     AND t.utc_hour = s.utc_hour""")
     if form == "days":
         head = "side,place,dest,utc_hour,level,days"
-        query = "SELECT side, place, dest, utc_hour, level, days FROM t WHERE month = ? AND days >= ? ORDER BY ALL"
+        query = "SELECT side, place, dest, utc_hour, level, days FROM t WHERE month = ? AND total >= ? ORDER BY ALL"
     else:
         head = "side,place,dest,level,hours"
         query = ("SELECT side, place, dest, level, printf('%06x', sum(1 << utc_hour)::INTEGER) FROM t "
-                 "WHERE month = ? AND days >= ? GROUP BY ALL ORDER BY ALL")
+                 "WHERE month = ? AND total >= ? GROUP BY ALL ORDER BY ALL")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     done = {"rows": 0, "bytes": 0, "files": 0}

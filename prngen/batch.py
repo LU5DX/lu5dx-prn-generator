@@ -10,7 +10,7 @@ from pathlib import Path
 from . import __version__
 from .deck import SystemParams, build_deck
 from .destinations import resolve
-from .histogram import build_histogram
+from .histogram import WINDOW_DB, build_histogram
 from .locator import locator_to_latlon
 from .parse import parse_voacap
 from .prnfile import format_prn
@@ -19,6 +19,7 @@ from .runner import run_voacapl
 SQUARES_FILE = Path(__file__).resolve().parent.parent / "data" / "squares.csv"
 MIN_DISTANCE_KM = 100.0  # a destination point this close to the origin is skipped: not a sky-wave path to speak of
 POINT_TIMEOUT = 180.0    # seconds allowed to one VOACAP run
+RULE_BAND = "80m"        # the band the hours open only by observation are added on
 
 
 def load_squares(antarctica: bool = False) -> list[str]:
@@ -60,7 +61,7 @@ def _init_worker(base: str, own_copy: bool):
 
 def one_destination(task):
     """Run every point of one destination for one square. Returns a dict with the .PRN text and what happened."""
-    square, dest, snr, weight, binary = task
+    square, dest, snr, weight, binary, observed, window = task
     code = dest.code
     origin = locator_to_latlon(square)
     points = dest.points()
@@ -83,14 +84,19 @@ def one_destination(task):
             used += 1
         else:
             failed += 1
-    hist, stats = build_histogram(records, weight=weight)
+    # observed is None for a square with nothing observed within the radius: the model alone, no row of added modes.
+    rule = {} if observed is None else {"observed": {RULE_BAND: observed}, "window": window}
+    hist, stats = build_histogram(records, weight=weight, **rule)
     modes = {band: s["modes"] for band, s in stats.items()}
+    added = {band: s["added"] for band, s in stats.items()} if rule else None
     title = (f"{square} to {prn_label(dest)} ({used} point{'' if used == 1 else 's'}) - VOACAP method 25, "
              f"weight={weight}, SNR {snr:g} dB/Hz, provisional, lu5dx-prn-generator {__version__}")
     return {"square": square, "code": code, "file": f"{square}-{dest.file_code}.PRN",
-            "prn": format_prn(title, hist, modes), "points": used, "failed": failed,
+            "prn": format_prn(title, hist, modes, added), "points": used, "failed": failed,
             "skipped": skipped, "seconds": time.perf_counter() - started,
-            "open": {band: s["open"] for band, s in stats.items()}, "modes": modes}
+            "open": {band: s["open"] for band, s in stats.items()}, "modes": modes,
+            "hours_open": stats[RULE_BAND]["hours_open"], "hours_added": stats[RULE_BAND]["hours_added"],
+            "added": stats[RULE_BAND]["added"]}
 
 
 def prn_label(dest) -> str:
@@ -99,20 +105,29 @@ def prn_label(dest) -> str:
 
 
 def run(squares, out: Path, *, destinations=None, workers: int = 1, snr: float = 10.0, weight: str = "count",
-        itshfbc: str = "~/itshfbc", binary: str = "voacapl", progress=None):
+        itshfbc: str = "~/itshfbc", binary: str = "voacapl", progress=None, observed=None, window: float = WINDOW_DB):
     """Generate every destination of every square into out/<field>/<square>-<DEST>.PRN. Returns the result rows.
 
     destinations is a list of Destination (destinations.resolve); by default, the whole of data/destinations.csv.
+    observed is a PlaceHours (the hours observed by place): each square then takes the hours of the places within
+    its radius and the 80 m rule is applied with them; a square with nothing within the radius keeps the model
+    alone. Each row says in "places" how many places lent hours to its square.
     """
     out = Path(out)
     destinations = resolve() if destinations is None else list(destinations)
-    tasks = [(square, dest, snr, weight, binary) for square in squares for dest in destinations]
+    squares = [square.strip().upper() for square in squares]
+    near = observed.near(squares) if observed is not None else {}
+    tasks = [(square, dest, snr, weight, binary,
+              near[square].get(dest.code, set()) if near.get(square) else None, window)
+             for square in squares for dest in destinations]
+    lent = {square: len(observed.used[square]) for square in squares} if observed is not None else {}
     rows = []
 
     def keep(result):
         folder = out / result["square"][:2]
         folder.mkdir(parents=True, exist_ok=True)
         (folder / result["file"]).write_text(result.pop("prn"), newline="")
+        result["places"] = lent.get(result["square"], 0)
         rows.append(result)
         if progress:
             progress(len(rows), len(tasks), result)

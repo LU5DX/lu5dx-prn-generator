@@ -18,6 +18,7 @@ from .histogram import WEIGHTS, WINDOW_DB, build_histogram, combine_histograms, 
 from . import batch
 from . import logs as contest_logs
 from . import observed as observations
+from . import places
 from . import rbn
 from . import sunspots
 from .locator import locator_to_latlon
@@ -51,8 +52,24 @@ def _added(stats):
     return {band: s["added"] for band, s in stats.items()}
 
 
-def _observed(args, dest):
+def _place_hours(args, square):
+    """{destination: hours} for a square from the observed hours by place; None when that was not asked for."""
+    if not getattr(args, "observed_places", None):
+        return None
+    try:
+        table = observations.PlaceHours(args.observed_places, radius=args.radius, min_days=args.min_days)
+        hours = table.near([square])[square]
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    print(f"{square}: {table.describe(square)}")
+    return hours
+
+
+def _observed(args, dest, by_place=None):
     """What build_histogram needs to apply the rule for hours open only by observation, or nothing."""
+    if by_place is not None:
+        # A square with nothing observed within the radius keeps the model alone, with no row of added modes.
+        return {"observed": {observations.BAND: by_place.get(dest, set())}, "window": args.window} if by_place else {}
     if not args.observed_origin:
         return {}
     try:
@@ -82,6 +99,7 @@ def _destinations(args):
 def cmd_generate(args):
     origin = _origin(args)
     dests = _destinations(args)
+    by_place = _place_hours(args, places.square_of(*origin))
     sweep = len(args.snr) * len(args.noise) > 1
     for snr, noise in ((s, n) for s in args.snr for n in args.noise):
         # Several --snr or --noise values: one sub-folder per pair, so that file names stay as the tool expects.
@@ -105,7 +123,7 @@ def cmd_generate(args):
                 elapsed += seconds
             if args.deck_only:
                 continue
-            rule = _observed(args, code)
+            rule = _observed(args, code, by_place)
             hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel, **rule)
             title = (f"{args.name} to {batch.prn_label(dest)} ({len(points)} point{'s' if len(points) > 1 else ''}) - "
                      f"VOACAP method {args.method}, weight={args.weight}, SNR {snr:g} dB/Hz, "
@@ -135,9 +153,12 @@ def cmd_parse(args):
 def cmd_weigh(args):
     weights = {float(k): float(v) for k, v in (item.split("=", 1) for item in args.ssn_weights or [])}
     records = read_records(args.records)
-    if args.observed_origin and not args.observed_dest:
-        sys.exit("--observed-origin needs --observed-dest: the records do not say where they go")
-    rule = _observed(args, args.observed_dest)
+    if (args.observed_origin or args.observed_places) and not args.observed_dest:
+        sys.exit("the rule needs --observed-dest: the records do not say where they go")
+    if args.observed_places and not args.observed_square:
+        sys.exit("--observed-places needs --observed-square: the records do not say where they come from")
+    by_place = _place_hours(args, args.observed_square.upper()) if args.observed_places else None
+    rule = _observed(args, (args.observed_dest or "").upper(), by_place)
     hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel, ssn_weights=weights, **rule)
     _summary(hist, stats)
     _rule_summary(stats, rule)
@@ -414,17 +435,29 @@ def cmd_batch(args):
             note = f"  {result['failed']} points failed" if result["failed"] else ""
             print(f"{done}/{total}  {result['square']}-{result['code']}  {result['seconds']:.0f} s{note}", flush=True)
 
+    rule = None
+    if args.observed_places:
+        try:
+            rule = observations.PlaceHours(args.observed_places, radius=args.radius, min_days=args.min_days)
+        except (OSError, ValueError) as error:
+            sys.exit(str(error))
     rows = batch.run(squares, out, destinations=dests, workers=args.workers, snr=args.snr, weight=args.weight,
-                     itshfbc=args.itshfbc, binary=args.voacapl, progress=progress)
+                     itshfbc=args.itshfbc, binary=args.voacapl, progress=progress, observed=rule, window=args.window)
     elapsed = time.perf_counter() - started
     with (out / f"summary-{args.chunk}-of-{args.chunks}.csv").open("w", newline="") as handle:
         bands = list(BANDS)
         handle.write("square,destination,points,failed,skipped,seconds," + ",".join(f"open_{b}" for b in bands)
-                     + "," + ",".join(f"modes_{b}" for b in bands) + "\n")
+                     + "," + ",".join(f"modes_{b}" for b in bands)
+                     + (",places,hours_open_80m,hours_added_80m,added_80m" if rule else "") + "\n")
         for r in sorted(rows, key=lambda r: (r["square"], r["code"])):
             handle.write(f"{r['square']},{r['code']},{r['points']},{r['failed']},{r['skipped']},{r['seconds']:.1f},"
                          + ",".join(str(r["open"][b]) for b in bands) + ","
-                         + ",".join(f"{r['modes'][b]:g}" for b in bands) + "\n")
+                         + ",".join(f"{r['modes'][b]:g}" for b in bands)
+                         + (f",{r['places']},{r['hours_open']},{r['hours_added']},{r['added']:g}" if rule else "")
+                         + "\n")
+    if rule:
+        for square in squares:
+            print(f"{square}: {rule.describe(square)}")
     failed = sum(r["failed"] for r in rows)
     print(f"\n{len(squares)} squares in {elapsed:.0f} s: {elapsed / max(1, len(squares)):.1f} s per square; "
           f"{sum(r['points'] for r in rows)} points used, {failed} failed, {sum(r['skipped'] for r in rows)} skipped")
@@ -476,6 +509,62 @@ def cmd_rbn_openings(args):
     print(f"{time.perf_counter() - started:.0f} s")
 
 
+def cmd_observed_check(args):
+    """The rule with the hours by place, tried on records already saved: what each radius and minimum of days adds."""
+    dests = _destinations(args)
+    band = observations.BAND
+    squares = [square.upper() for square in args.squares]
+    world = batch.load_squares()
+    records = {}
+    for square in squares:
+        for dest in dests:
+            path = Path(args.records) / square / f"{square}-{dest.file_code}.records.csv.gz"
+            if path.is_file():
+                wanted = round(BANDS[band], 1)
+                records[square, dest.code] = [r for r in read_records(path) if round(r.freq, 1) == wanted]
+        if not any(key[0] == square for key in records):
+            sys.exit(f"no records of {square} under {args.records}: prngen generate --name {square} --locator {square} "
+                     f"--out {Path(args.records) / square}")
+    detail = []
+    print(f"{'square':>6} {'km':>5} {'days':>4} {'places':>6} {'dests':>5} {'model':>7} {'added':>6} {'to':>4} {'modes':>6}"
+          f" {'squares with data':>18}")
+    for radius in args.radius:
+        for min_days in args.min_days:
+            try:
+                table = observations.PlaceHours(args.observed_places, radius=radius, min_days=min_days)
+            except (OSError, ValueError) as error:
+                sys.exit(str(error))
+            near = table.near(squares)
+            covered = len(table.covered(world))
+            for square in squares:
+                total = {"model": 0, "added": 0, "to": 0, "modes": 0}
+                for dest in dests:
+                    if (square, dest.code) not in records:
+                        continue
+                    hours = near[square].get(dest.code, set())
+                    stats = build_histogram(records[square, dest.code], bands={band: BANDS[band]},
+                                            observed={band: hours}, window=args.window)[1][band]
+                    total["model"] += stats["hours_open"]
+                    total["added"] += stats["hours_added"]
+                    total["to"] += 1 if stats["hours_added"] else 0
+                    total["modes"] += stats["added"]
+                    detail.append((square, f"{radius:g}", min_days, dest.code, len(hours), stats["hours_open"],
+                                   stats["hours_added"], f"{stats['added']:g}", f"{stats['modes']:g}"))
+                print(f"{square:>6} {radius:5g} {min_days:4d} {len(table.used[square]):6d} {len(near[square]):5d} "
+                      f"{total['model']:7d} {total['added']:6d} {total['to']:4d} {total['modes']:6g} "
+                      f"{covered:8d} of {len(world)}", flush=True)
+    if args.detail:
+        path = Path(args.detail)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", newline="") as handle:
+            handle.write("square,radius_km,min_days,destination,observed,hours_model,hours_added,modes_added,modes\n")
+            handle.write("".join(",".join(str(cell) for cell in row) + "\n" for row in detail))
+        print(f"wrote {path}")
+    print("places: those that lent hours to the square; dests: destinations with observed hours; model: months, "
+          "hours and levels the model opens, added over the destinations; added: those open only by observation; "
+          "to: destinations that get any; modes: what they add to the rows")
+
+
 def cmd_rbn_observed_places(args):
     try:
         import duckdb  # noqa: F401
@@ -490,6 +579,11 @@ def cmd_rbn_observed_places(args):
                                    min_days=args.min_days)
         print(f"{band}  {args.form}  {args.min_days} days or more: {done['rows']:,d} rows in {done['files']} files, "
               f"{done['bytes'] / 1e6:.1f} MB packed", flush=True)
+    if Path(args.station_places).is_file():
+        count = observations.write_points(args.station_places, args.out)
+        print(f"{count} regions and countries in {Path(args.out) / observations.POINTS_FILE}")
+    else:
+        print(f"no {args.station_places}: {observations.POINTS_FILE} is left as it was")
     print(f"{args.out}: {time.perf_counter() - started:.0f} s")
 
 
@@ -729,6 +823,16 @@ def main(argv=None):
         p.add_argument("--observed", metavar="CSV", help="table of observed hours (default: data/observed-80m.csv)")
         p.add_argument("--window", type=float, default=WINDOW_DB,
                        help="in those hours, count the modes within this many dB of the best one (default %(default)g)")
+        places_rule(p)
+
+    def places_rule(p):
+        p.add_argument("--observed-places", nargs="?", const=str(observations.PLACES_DIR), metavar="FOLDER",
+                       help="apply the 80 m rule with the hours observed by place: the square of origin takes those "
+                            "of the places within --radius (default folder: data/observed)")
+        p.add_argument("--radius", type=float, default=observations.RADIUS_KM,
+                       help="km from the centre of the square within which a place lends its hours (default %(default)g)")
+        p.add_argument("--min-days", type=int, default=1,
+                       help="days an hour must have been seen on; only for a table that keeps the days")
 
     g = sub.add_parser("generate", help="run VOACAP for one origin and write one .PRN per destination")
     g.add_argument("--name", required=True, help="origin name, used in file names (for example LU)")
@@ -773,6 +877,7 @@ def main(argv=None):
                    help="weight per sunspot level, for example 5=2 25=2 150=0.5; levels not named keep 1, 0 drops one")
     w.add_argument("--title", default="VOACAP elevation-angle statistics")
     w.add_argument("--observed-dest", metavar="DEST", help="destination of the records, as the table of observed hours names it")
+    w.add_argument("--observed-square", metavar="SQUARE", help="square the records come from, for --observed-places")
     weighting(w)
     rule(w)
     w.set_defaults(func=cmd_weigh)
@@ -857,6 +962,9 @@ def main(argv=None):
     b.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="VOACAP processes at a time")
     b.add_argument("--snr", type=float, default=10.0, help="required SNR, dB/Hz")
     b.add_argument("--weight", choices=WEIGHTS, default="count")
+    places_rule(b)
+    b.add_argument("--window", type=float, default=WINDOW_DB,
+                   help="in the hours open only by observation, count the modes within this many dB of the best one")
     b.add_argument("--out", default="out/batch")
     b.add_argument("--itshfbc", default="~/itshfbc")
     b.add_argument("--voacapl", default="voacapl")
@@ -887,6 +995,18 @@ def main(argv=None):
     rp.add_argument("--fresh", action="store_true", help="redo the months already summarised")
     rp.set_defaults(func=cmd_rbn_places)
 
+    oc = sub.add_parser("observed-check", help="try the 80 m rule by place on saved records, for several radii and minimums of days")
+    oc.add_argument("--squares", nargs="+", required=True)
+    oc.add_argument("--records", default="out/val", help="folder with <square>/<square>-<DEST>.records.csv.gz, as generate leaves them")
+    oc.add_argument("--observed-places", default=str(observations.PLACES_DIR), metavar="FOLDER")
+    oc.add_argument("--radius", type=float, nargs="+", default=[250.0, 500.0])
+    oc.add_argument("--min-days", type=int, nargs="+", default=[1, 2, 3])
+    oc.add_argument("--window", type=float, default=WINDOW_DB)
+    oc.add_argument("--dest", nargs="+")
+    oc.add_argument("--destinations", metavar="CSV")
+    oc.add_argument("--detail", metavar="CSV", help="write one row per square, radius, minimum and destination")
+    oc.set_defaults(func=cmd_observed_check)
+
     ob = sub.add_parser("rbn-observed-places", help="write the hours observed by place and destination, one packed file per month")
     ob.add_argument("--places", default="out/rbn-places.parquet", help="from rbn-places")
     ob.add_argument("--levels", default="data/ssn-levels.csv", help="the sunspot level of each month, from rbn-observed")
@@ -895,6 +1015,8 @@ def main(argv=None):
     ob.add_argument("--form", default="days", choices=list(rbn.PLACE_FORMS),
                     help="days keeps the days of every hour; mask folds the 24 hours into one row and drops them")
     ob.add_argument("--min-days", type=int, default=1, help="keep the hours seen on this many days or more")
+    ob.add_argument("--station-places", default="out/station-places.csv",
+                    help="where the regions and countries are and how far their stations spread; copied next to the hours")
     ob.set_defaults(func=cmd_rbn_observed_places)
 
     rb = sub.add_parser("rbn-observed", help="write the hours observed open on 80 m, by sunspot level, for the generator")

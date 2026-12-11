@@ -79,6 +79,7 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 | `rbn-observed` | Escribe en `data/observed-80m.csv` las horas en que 80 m se observó abierta, por nivel de manchas: lo que lee el generador para la regla de 80 m (`generate --observed-origin`) |
 | `rbn-places` | Resume los spots confirmados de 80 m y 160 m por lugar (de la estación o del skimmer) y destino |
 | `rbn-observed-places` | Escribe las horas observadas por lugar, destino, mes y nivel de manchas, un archivo comprimido por banda y mes |
+| `observed-check` | Prueba la regla de 80 m por lugar sobre registros ya guardados, para varios radios y mínimos de días, y cuenta cuántos rectángulos del mundo tienen observaciones cerca |
 | `log-zones` | La zona CQ que dio cada estación trabajada en los logs públicos del CQ WW: la materia prima de `data/prefix-zones.csv`; retoma donde quedó |
 | `rbn-locate` | Locators de los skimmers de la RBN, de la lista de nodos de la RBN y de HamQTH |
 | `rbn-sql` | Corre una consulta SQL sobre los datos de la RBN: tabla `rbn` (todos los spots) y tablas `openings`, `openings_grid`, `daily` y `signal` (los resúmenes). Con `--file` lee la consulta de un archivo (`queries/`) |
@@ -168,6 +169,7 @@ explains why the project exists and how it was first planned.
 | `rbn-observed` | Writes to `data/observed-80m.csv` the hours 80 m was observed open, by sunspot level: what the generator reads for the 80 m rule (`generate --observed-origin`) |
 | `rbn-places` | Summarises the confirmed spots of 80 m and 160 m by place (of the station or of the skimmer) and destination |
 | `rbn-observed-places` | Writes the observed hours by place, destination, month and sunspot level, one packed file per band and month |
+| `observed-check` | Tries the 80 m rule by place on records already saved, for several radii and minimums of days, and counts how many squares of the world have observations nearby |
 | `log-zones` | The CQ zone given by every station worked in the CQ WW public logs: the raw material of `data/prefix-zones.csv`; resumes where it stopped |
 | `rbn-locate` | Locators of the RBN skimmers, from the RBN node list and from HamQTH |
 | `rbn-sql` | Runs an SQL query on the RBN data: table `rbn` (every spot) and tables `openings`, `openings_grid`, `daily` and `signal` (the summaries). With `--file` it reads the query from a file (`queries/`) |

@@ -235,6 +235,28 @@ surroundings.
 It reproduces the trial: the same hours (427 + 223 towards Europe, 751 + 107 towards North America, 283 + 67
 towards Oceania, 0 + 162 towards Japan) and the same mean angles for windows of 5, 8 and 15 dB.
 
+### The rule for any square (2026-12-11, provisional)
+
+The trial worked for one origin defined by country. For a square, the observed hours come from the places near
+it ([RBN.md](RBN.md), "From stations and skimmers to places and destinations").
+
+- `generate --observed-places`, `weigh --observed-places --observed-square GF05 --observed-dest Z14` and
+  `generate-batch --observed-places` read the hours by place, destination, month and sunspot level
+  (`prngen rbn-observed-places`). A square takes the hours of every place within `--radius` km of its centre,
+  towards each destination, whichever end of the path the place was. The rest is the rule as above: the hours the
+  model opens stay as they are, the others take the modes within `--window` dB of the best one.
+- A region or a country lends its hours only when 90 % of its located stations are within that same radius of
+  its point. With no measure of that, it does not.
+- A square with nothing observed within the radius keeps the model alone and its files have no `Added` row. The
+  run says, for each square, how many squares, regions and countries lent hours and how near the nearest is.
+- `--min-days` asks that an hour was seen on that many days at one place, counted over every sunspot level; the
+  hour is then added at the levels it was seen at.
+- **Radius 500 km and a minimum of 1 day are provisional values**, in the code so that the rule can be run, not
+  chosen yet. They are to be settled with the validation below once the places of the Argentine stations are
+  reviewed. The table of observed hours by place is not in the repository yet for the same reason.
+- `prngen observed-check` applies the rule to records already saved, for several radii and minimums, and counts
+  how many squares of the world have anything within the radius.
+
 ### From the sunspot number of today to the scale VOACAP expects
 
 VOACAP wants the smoothed number on the old scale (version 1 of the international number). What is published

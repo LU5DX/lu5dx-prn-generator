@@ -47,16 +47,20 @@ in GitHub Actions.
   signals arrive. It matters little for what the files are for: stations on 160 m use verticals, which radiate
   low whatever is done, and nobody chooses the height of a horizontal antenna a wavelength or two up on that
   band. What can be given, from the archive alone, is when the band opens towards each destination.
-- Rows of the file (2026-12-10): the `.PRN` goes from 1 to 70 degrees, not to 35, and the percentages of each
-  column are worked out over the 70 rows. N6BV's files are made that way: rows 1 to 70, each column adding up to
-  100 over all of them; six of his seven LU files have nothing above 27 degrees, and the one towards South
+- Rows of the file (2026-12-10, extended 2026-12-11): the `.PRN` goes from 1 to 90 degrees, not to 35, and the
+  percentages of each column are worked out over all the rows. N6BV's files go from 1 to 70, each column adding
+  up to 100 over all of them; six of his seven LU files have nothing above 27 degrees, and the one towards South
   America has 16 to 73 % of each column above 35. Renormalising over 1 to 35, as the generator does today, makes
   an antenna look better towards a near destination than it is, because the figure of merit adds rows 1 to 35
-  without dividing by what is in them. **Not done yet, and required before the full run of every origin.** With it:
-  - the comparison with N6BV stays on rows 1 to 35;
-  - the Terrain Analyzer has to read files of 70 rows and keep reading those of 35;
-  - to check before writing it: what the Terrain Analyzer's parser does today with a file of 70 rows, and how
-    many modes are still left out, above 70 degrees, from GF05 towards Uruguay and Cordoba.
+  without dividing by what is in them. **Not done yet, and required before the full run of every origin.**
+  - Why 90 and not 70: from GF05, 22 to 51 % of the open modes towards Uruguay arrive above 70 degrees, depending
+    on the band (46 % on 80 m), and none below 36; towards Cordoba, 0 to 9.5 % are above 70.
+  - The comparison with N6BV stays on rows 1 to 35.
+  - The Terrain Analyzer reads such a file as it is: its parser keeps every row from 0 to 90 and skips the
+    `Modes` and `Added` rows. But everything after the parser uses rows 1 to 35 only: the figure of merit, the
+    charts and the patterns it computes stop there. With the new files the figure of merit stops being inflated
+    towards near destinations; the rows above 35 are of no use to it until it is extended, which is a change of
+    its own, in its repository.
 - VOACAP runs in GitHub Actions (`.github/workflows/generate.yml`), not on my PC. WSL is an alternative only.
 - Method 25, every mode. Method 30 beyond 10,000 km uses the long-path model and reports a fixed set of angles;
   Method 22 keeps only the most reliable mode, always the lowest angle.
@@ -215,7 +219,7 @@ First square with the list, GF05 (`--snr 10`): 145 points computed, none failed,
   Middle East and the eastern Mediterranean, Hawaii, northern and eastern Australia. The known failure of the
   model, now destination by destination; the rule for 80 m is what fills them.
 - 80 m towards a single zone stands on little: 87 modes towards Western Europe against some 2,800 on 20 m.
-- Known limit of the format as it is today (rows to 70 degrees are decided, see "Decisions taken"): the rows
+- Known limit of the format as it is today (rows to 90 degrees are decided, see "Decisions taken"): the rows
   end at 35 degrees, and at short distances the angles are above that. From
   GF05, Uruguay (260 km) opens on every band and every angle is above 35 degrees, so the file is empty; Cordoba
   (600 km) is empty from 17 m to 10 m and keeps 27 % of its modes on 80 m. A destination point within 100 km of
@@ -300,9 +304,13 @@ Still to do:
      `rbn-observed-places` writes the hours by place, destination, month and sunspot level. Decided: a square
      takes the hours of the places within a radius (500 km unless told otherwise), a region or a country counts
      only when it fits in that radius, and with nothing within it the model stands alone. The table goes to the
-     repository with the hours folded, one file per band and month. To do: the rule in the generator reading
-     that table, and the validation (two squares, 250 and 500 km, a minimum of 1, 2 and 3 days) from which the
-     radius and the minimum of days are chosen.
+     repository with the hours folded, one file per band and month. In the generator since 2026-12-11
+     (`--observed-places`, `--radius`, `--min-days`; [WEIGHTING.md](WEIGHTING.md)), with 500 km and 1 day as
+     provisional values. First validation done ([RBN.md](RBN.md)). To do, in this order: review the points of
+     the Argentine provinces in the table of rules by callsign and place by hand the stations of Argentina,
+     Uruguay and Chile with the most spots and no locator; run the pass and the validation again; count the
+     different stations and skimmers behind the added hours; choose radius and minimum; write the table to
+     `data/observed/` and commit it.
    - Left for later in the table of zones: seven countries with stations of their own are one callsign short of
      the five a prefix needs to get a CQ zone (7X, ZC4, V8, S9, TN, T5, TI9; four each). Their stations get no
      destination meanwhile. The logs read so far are those of Argentine stations; a run of `log-zones` with the

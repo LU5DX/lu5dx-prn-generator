@@ -201,6 +201,96 @@ class RuleTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 observations.load_observed(path)
 
+    @staticmethod
+    def place_files(folder, lines, head="side,place,dest,utc_hour,level,days", month=5, points=""):
+        import gzip
+        folder.mkdir(parents=True, exist_ok=True)
+        with gzip.open(folder / f"80m-{month:02d}.csv.gz", "wt", newline="") as handle:
+            handle.write(head + "\n" + "".join(line + "\n" for line in lines))
+        (folder / "places.csv").write_text("place,lat,lon,spread_km\n" + points)
+
+    def test_a_square_takes_the_hours_of_the_places_near_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            self.place_files(folder, [
+                "station,GF05,JA,9,25,3",            # the square itself, heard in Japan
+                "skimmer,GF15,JA,10,25,1",           # the next square (183 km) hearing Japan, on one day
+                "skimmer,GF15,Z14,2,5,4",
+                "station,FF51,JA,11,25,9",           # 800 km away
+                "station,C:CX,JA,12,25,5",           # a country that fits in 500 km, 370 km away
+                "station,R:LU:LU-BUE,JA,13,25,5",    # a region that spreads over 629 km
+                "station,R:LU:LU-COR,JA,14,25,5",    # a region with no measure of its spread
+                "station,C:QQ,JA,15,25,5",           # a country the table of places does not have
+            ], points="C:CX,-32.521,-55.792,267\nR:LU:LU-BUE,-34.6,-58.4,629\nR:LU:LU-COR,-31.4,-64.2,\n")
+            table = observations.PlaceHours(folder)
+            near = table.near(["gf05", "IO91"])
+            self.assertEqual(near["GF05"], {"JA": {(5, 9, 25), (5, 10, 25), (5, 12, 25)}, "Z14": {(5, 2, 5)}})
+            self.assertEqual(near["IO91"], {})
+            self.assertEqual(sorted(table.used["GF05"]), ["C:CX", "GF05", "GF15"])
+            self.assertEqual(table.describe("GF05"),
+                             "observations from 2 squares, 1 country within 500 km, its own square among them")
+            self.assertEqual(table.describe("IO91"), "no observations within 500 km: the model alone")
+            narrow = observations.PlaceHours(folder, radius=250)       # the country no longer fits
+            self.assertEqual(narrow.near(["GF05"])["GF05"]["JA"], {(5, 9, 25), (5, 10, 25)})
+            wide = observations.PlaceHours(folder, radius=1000)        # now the region does, and the far square
+            self.assertEqual(wide.near(["GF05"])["GF05"]["JA"], {(5, h, 25) for h in (9, 10, 11, 12, 13)})
+            twice = observations.PlaceHours(folder, min_days=2)
+            self.assertEqual(twice.near(["GF05"])["GF05"]["JA"], {(5, 9, 25), (5, 12, 25)})
+            # the days of an hour are added over the sunspot levels, place by place and side by side
+            self.place_files(folder / "levels", ["skimmer,GF05,JA,9,25,1", "skimmer,GF05,JA,9,50,1",
+                                                 "skimmer,GF05,JA,10,25,1", "station,GF05,JA,10,50,1"])
+            self.assertEqual(observations.PlaceHours(folder / "levels", min_days=2).near(["GF05"])["GF05"],
+                             {"JA": {(5, 9, 25), (5, 9, 50)}})
+            twice.near(["GF16"])
+            self.assertEqual(twice.describe("GF16"), "observations from 2 squares, 1 country within 500 km, "
+                                                     "the nearest at 111 km")
+            self.assertEqual(table.covered(["GF05", "GF16", "FF51", "IO91", "GG66"]), {"GF05", "GF16", "FF51"})
+            self.assertEqual(observations.PlaceHours(folder, radius=100, min_days=9).covered(["GF05", "FF51"]), {"FF51"})
+            with self.assertRaises(OSError):
+                observations.PlaceHours(folder / "nothing")
+
+    def test_hours_folded_into_a_mask(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            self.place_files(folder, ["station,GF05,JA,25,000600", "skimmer,GF05,JA,50,800001"],
+                             head="side,place,dest,level,hours")
+            near = observations.PlaceHours(folder, min_days=3).near(["GF05"])["GF05"]
+            self.assertEqual(near, {"JA": {(5, 9, 25), (5, 10, 25), (5, 0, 50), (5, 23, 50)}})
+
+    def test_points_of_regions_and_countries(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "all.csv").write_text("place,level,pfx,lat,lon,spread_km,stations\n"
+                                            "GF05,locator,,-34.5,-59.0,0,12\nC:CX,country,CX,-32.521,-55.792,267,6\n"
+                                            "R:LU:LU-COR,region,LU,-31.4,-64.2,,333\n")
+            self.assertEqual(observations.write_points(folder / "all.csv", folder / "t"), 2)
+            self.assertEqual(observations.load_points(folder / "t"),
+                             {"C:CX": (-32.521, -55.792, 267.0), "R:LU:LU-COR": (-31.4, -64.2, None)})
+            self.assertEqual(observations.load_points(folder / "none"), {})
+
+    def test_weigh_with_the_hours_by_place(self):
+        import contextlib, io, tempfile
+        from prngen.cli import main
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
+            folder = Path(folder)
+            write_records(folder / "r.csv.gz", self.records())
+            self.place_files(folder / "obs", ["station,GF15,JA,9,25,2"])
+            common = ["weigh", str(folder / "r.csv.gz"), "--observed-places", str(folder / "obs"), "--observed-dest", "ja"]
+            main(common + ["--prn", str(folder / "a.PRN"), "--observed-square", "gf05"])
+            main(common + ["--prn", str(folder / "b.PRN"), "--observed-square", "GF05", "--radius", "100"])
+            main(common + ["--prn", str(folder / "c.PRN"), "--observed-square", "GF05", "--min-days", "3"])
+            a, b, c = ((folder / name).read_text() for name in ("a.PRN", "b.PRN", "c.PRN"))
+            with self.assertRaises(SystemExit):
+                main(common + ["--prn", str(folder / "d.PRN")])
+        self.assertEqual(parse_added(a)["80m"], 2)
+        self.assertIsNone(parse_added(b))                 # nothing within 100 km: the model alone, no row
+        self.assertIsNone(parse_added(c))                 # the place is near, but gave nothing seen on 3 days
+        self.assertIn("GF05: observations from 1 square within 500 km, the nearest at 183 km", printed.getvalue())
+        self.assertIn("GF05: no observations within 100 km: the model alone", printed.getvalue())
+
     def test_weigh_applies_the_rule_and_writes_the_added_row(self):
         import contextlib, io, tempfile
         from prngen.cli import main
@@ -574,7 +664,11 @@ class RbnParquetTest(unittest.TestCase):
                                                            "station,GF05,Z14,75,800001"])
             done = rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "m2", form="mask",
                                        min_days=2)
-            self.assertEqual((done["rows"], read("m2/80m-03.csv.gz")[1:]), (1, ["station,GF05,Z14,75,000001"]))
+            # 00 UTC: three days at level 75 and one at level 5, four in all, so it stays at both levels
+            self.assertEqual((done["rows"], read("m2/80m-03.csv.gz")[1:]),
+                             (2, ["station,GF05,Z14,5,000001", "station,GF05,Z14,75,000001"]))
+            done = rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "d5", min_days=5)
+            self.assertEqual(done["rows"], 0)
             done = rbn.observed_places(folder / "places.parquet", folder / "levels.csv", folder / "t", band="160m")
             self.assertEqual((done["rows"], read("t/160m-04.csv.gz")[1:]), (1, ["skimmer,JO50,LU-BUE,1,5,1"]))
 
@@ -714,6 +808,22 @@ class PlacesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             places.Assigner(zones={}, country_destinations={"K": ["US-AL", "NOWHERE"]})
 
+    def test_a_destination_set_by_hand_stands(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "stations.csv").write_text(
+                "dx,pfx,place,level,lat,lon,source,dest\n"
+                "LU0XZZ,LU,R:LU:Santa Cruz,region,-51.62,-69.22,rule,LU-SCZ\n"     # nearer Tierra del Fuego by 5 km
+                "LU1XZZ,LU,R:LU:Santa Cruz,region,-51.62,-69.22,rule,\n"
+                "LU2XZZ,LU,R:LU:Santa Cruz,region,-51.62,-69.22,rule,NOWHERE\n")   # not a destination: ignored
+            (folder / "grids.csv").write_text("de,grid\n")
+            (folder / "skimmers.csv").write_text("de,pfx\n")
+            places.write_assignments(folder / "a", folder / "stations.csv", folder / "grids.csv",
+                                     folder / "skimmers.csv", places.Assigner(zones={"LU": 13}))
+            rows = (folder / "a" / "stations.csv").read_text().splitlines()[1:]
+        self.assertEqual([row.split(",")[2] for row in rows], ["LU-SCZ", "LU-TDF", "LU-TDF"])
+
     def test_zones_need_enough_votes(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:
@@ -840,8 +950,15 @@ class BatchTest(unittest.TestCase):
             fake.write_text(f'#!/bin/sh\ncp "{FIXTURES / "method25_sample.out"}" "$2/run/$4"\n')
             fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
             dests = destinations.resolve(["EU", "JA", "Z14", "Z25", "US-AL", "LU-BUE", "CX"])
+            import gzip
+            (folder / "obs").mkdir()
+            with gzip.open(folder / "obs" / "80m-01.csv.gz", "wt", newline="") as handle:
+                handle.write("side,place,dest,level,hours\nstation,GF15,Z25,5,ffffff\n")
             rows = batch.run(["GF05", "IO91"], folder / "out", destinations=dests, workers=workers,
-                             itshfbc=str(folder / "itshfbc"), binary=str(fake))
+                             itshfbc=str(folder / "itshfbc"), binary=str(fake),
+                             observed=observations.PlaceHours(folder / "obs"))
+            ruled = [parse_added((folder / "out" / name).read_text()) is not None
+                     for name in ("GF/GF05-Z14.PRN", "GF/GF05-EU.PRN", "IO/IO91-Z14.PRN")]
             files = sorted(p.relative_to(folder / "out").as_posix() for p in (folder / "out").rglob("*.PRN"))
             text = (folder / "out" / "GF" / "GF05-EU.PRN").read_text()
             title, hist = parse_prn(text)
@@ -850,6 +967,9 @@ class BatchTest(unittest.TestCase):
             copies = [p.name for p in folder.glob("itshfbc_w*")]
         self.assertEqual(len(rows), 14)
         self.assertEqual(len(files), 14)
+        # GF05 has a place with observations within 500 km and IO91 has none: the row of added modes says which
+        self.assertEqual(ruled, [True, True, False])
+        self.assertEqual({r["square"]: r["places"] for r in rows}, {"GF05": 1, "IO91": 0})
         self.assertIn("GF/GF05-EU.PRN", files)
         self.assertIn("IO/IO91-JA.PRN", files)
         self.assertIn("IO/IO91-US_AL.PRN", files)
