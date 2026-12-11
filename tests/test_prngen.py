@@ -106,17 +106,22 @@ class HistogramTest(unittest.TestCase):
 
     def test_count_weighting(self):
         hist, stats = build_histogram(self.records(), bands={"20m": 14.1})
-        self.assertAlmostEqual(hist["20m"][5], 200 / 3)   # 5.2 and 5.9 share marker 5
-        self.assertAlmostEqual(hist["20m"][12], 100 / 3)
+        self.assertAlmostEqual(hist["20m"][5], 50.0)      # 5.2 and 5.9 share marker 5
+        self.assertAlmostEqual(hist["20m"][12], 25.0)
+        self.assertAlmostEqual(hist["20m"][40], 25.0)     # the rows go up to 90 degrees
+        self.assertEqual((min(hist["20m"]), max(hist["20m"]), len(hist["20m"])), (1, 90, 90))
+        self.assertAlmostEqual(sum(hist["20m"].values()), 100.0)
         self.assertEqual(hist["20m"][1], 0.0)    # 0.4 is below the first marker: left out
         self.assertEqual(hist["20m"][9], 0.0)    # REL 0 is not counted
-        self.assertEqual(stats["20m"]["above_max"], 20.0)
+        self.assertEqual(stats["20m"]["above_max"], 0.0)
         self.assertEqual(stats["20m"]["below_min"], 20.0)
+        self.assertEqual(stats["20m"]["above_fom"], 25.0)   # of what is in the rows, the part above 35 degrees
 
     def test_rel_weighting(self):
         hist, _ = build_histogram(self.records(), bands={"20m": 14.1}, weight="rel")
-        self.assertAlmostEqual(hist["20m"][5], 75.0)
-        self.assertAlmostEqual(hist["20m"][12], 25.0)
+        self.assertAlmostEqual(hist["20m"][5], 50.0)
+        self.assertAlmostEqual(hist["20m"][12], 100 / 6)
+        self.assertAlmostEqual(hist["20m"][40], 100 / 3)
 
 
 class CombineTest(unittest.TestCase):
@@ -129,8 +134,8 @@ class CombineTest(unittest.TestCase):
         hist_far, stats_far = build_histogram(far)
         modes_near = {band: s["modes"] for band, s in stats_near.items()}
         modes_far = {band: s["modes"] for band, s in stats_far.items()}
-        # what counts is what is in the rows: not the mode above 35 degrees, the one below 1 or the one with REL 0
-        self.assertEqual((modes_near["80m"], modes_near["40m"], modes_near["20m"], modes_far["80m"]), (3, 1, 0, 2))
+        # what counts is what is in the rows, 1 to 90 degrees: not the mode below 1 or the one with REL 0
+        self.assertEqual((modes_near["80m"], modes_near["40m"], modes_near["20m"], modes_far["80m"]), (4, 1, 0, 2))
         self.assertEqual(stats_near["80m"]["open"], 5)
         hist, modes = combine_histograms([(hist_near, modes_near), (hist_far, modes_far)])
         pooled, stats = build_histogram(near + far)
@@ -138,7 +143,7 @@ class CombineTest(unittest.TestCase):
         for band in pooled:
             for angle, value in pooled[band].items():
                 self.assertAlmostEqual(hist[band][angle], value, places=9)
-        self.assertAlmostEqual(hist["80m"][12], 40.0)
+        self.assertAlmostEqual(hist["80m"][12], 100 / 3)
         self.assertEqual(sum(hist["20m"].values()), 0.0)  # a band open in no part stays empty
 
     def test_rel_weighting_keeps_the_summed_weight(self):
@@ -168,13 +173,14 @@ class RuleTest(unittest.TestCase):
         hist, stats = build_histogram(self.records(), observed=seen, window=5.0)
         s = stats["80m"]
         # hour 1 as the model has it (one mode); hour 9: the best and the one 4 dB below, not the one 6 dB below;
-        # the mode at 50 degrees is within the window and outside the rows; hour 24 is 00 UTC
-        self.assertEqual((s["modes"], s["added"], s["open"]), (4, 3, 1))
+        # the mode at 50 degrees is within the window and has a row of its own; hour 24 is 00 UTC
+        self.assertEqual((s["modes"], s["added"], s["open"]), (5, 4, 1))
         self.assertEqual((s["hours_open"], s["hours_added"]), (1, 2))
-        self.assertEqual({a: v for a, v in hist["80m"].items() if v}, {3: 25.0, 4: 25.0, 5: 25.0, 7: 25.0})
+        self.assertEqual({a: v for a, v in hist["80m"].items() if v}, {3: 20.0, 4: 20.0, 5: 20.0, 7: 20.0, 50: 20.0})
+        self.assertEqual(s["above_fom"], 20.0)
         self.assertEqual((stats["40m"]["modes"], stats["40m"]["added"]), (0, 0))
         wide = build_histogram(self.records(), observed=seen, window=8.0)[1]["80m"]
-        self.assertEqual((wide["modes"], wide["added"]), (5, 4))
+        self.assertEqual((wide["modes"], wide["added"]), (6, 5))
 
     def test_without_observations_nothing_changes(self):
         plain = build_histogram(self.records())
@@ -186,7 +192,7 @@ class RuleTest(unittest.TestCase):
 
     def test_added_modes_count_one_each_under_rel_weighting(self):
         s = build_histogram(self.records(), weight="rel", observed={"80m": {(5, 9, 25)}})[1]["80m"]
-        self.assertEqual((s["modes"], s["added"]), (2.3, 2))
+        self.assertEqual((s["modes"], s["added"]), (3.3, 3))
 
     def test_table_of_observed_hours(self):
         import tempfile
@@ -285,7 +291,7 @@ class RuleTest(unittest.TestCase):
             a, b, c = ((folder / name).read_text() for name in ("a.PRN", "b.PRN", "c.PRN"))
             with self.assertRaises(SystemExit):
                 main(common + ["--prn", str(folder / "d.PRN")])
-        self.assertEqual(parse_added(a)["80m"], 2)
+        self.assertEqual(parse_added(a)["80m"], 3)
         self.assertIsNone(parse_added(b))                 # nothing within 100 km: the model alone, no row
         self.assertIsNone(parse_added(c))                 # the place is near, but gave nothing seen on 3 days
         self.assertIn("GF05: observations from 1 square within 500 km, the nearest at 183 km", printed.getvalue())
@@ -307,10 +313,10 @@ class RuleTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 main(common + ["--prn", str(folder / "x.PRN"), "--observed-origin", "LU"])
             texts = {n: (folder / f"{n}.PRN").read_text() for n in "abcd"}
-        self.assertEqual((parse_modes(texts["a"])["80m"], parse_added(texts["a"])["80m"]), (3, 2))
-        self.assertEqual((parse_modes(texts["b"])["80m"], parse_added(texts["b"])["80m"]), (4, 3))
+        self.assertEqual((parse_modes(texts["a"])["80m"], parse_added(texts["a"])["80m"]), (4, 3))
+        self.assertEqual((parse_modes(texts["b"])["80m"], parse_added(texts["b"])["80m"]), (5, 4))
         self.assertIsNone(parse_added(texts["c"]))            # the row is written only when the rule was applied
-        self.assertEqual((parse_modes(texts["d"])["80m"], parse_added(texts["d"])["80m"]), (4, 2))
+        self.assertEqual((parse_modes(texts["d"])["80m"], parse_added(texts["d"])["80m"]), (5, 3))
         self.assertIn("observation adds 1", printed.getvalue())
 
 

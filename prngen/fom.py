@@ -7,7 +7,7 @@ a horizontal dipole over flat, perfectly conducting ground. The Terrain Analyzer
 
 import math
 
-from .bands import ANGLE_MAX, ANGLE_MIN, BANDS
+from .bands import ANGLE_MIN, BANDS, FOM_MAX
 
 DIPOLE_DBI = 2.15
 SWEEP = range(5, 61)  # heights tried for "best height", metres
@@ -20,8 +20,10 @@ def gain_dbi(height_m: float, freq_mhz: float, angle_deg: float) -> float:
 
 
 def figure_of_merit(column: dict, height_m: float, freq_mhz: float):
+    """Rows 1 to 35 as they are, not divided by what is in them: a column with most of its time above 35 degrees
+    gives a low figure, which is what it should say of an antenna judged at low angles."""
     total = weight = 0.0
-    for angle in range(ANGLE_MIN, ANGLE_MAX + 1):
+    for angle in range(ANGLE_MIN, FOM_MAX + 1):
         share = column.get(angle, 0.0) / 100.0
         total += share * 10.0 ** (gain_dbi(height_m, freq_mhz, angle) / 10.0)
         weight += share

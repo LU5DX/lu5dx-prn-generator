@@ -52,7 +52,8 @@ in GitHub Actions.
   up to 100 over all of them; six of his seven LU files have nothing above 27 degrees, and the one towards South
   America has 16 to 73 % of each column above 35. Renormalising over 1 to 35, as the generator does today, makes
   an antenna look better towards a near destination than it is, because the figure of merit adds rows 1 to 35
-  without dividing by what is in them. **Not done yet, and required before the full run of every origin.**
+  without dividing by what is in them. Done 2026-12-11 ([WEIGHTING.md](WEIGHTING.md)); it was required before the
+  full run of every origin.
   - Why 90 and not 70: from GF05, 22 to 51 % of the open modes towards Uruguay arrive above 70 degrees, depending
     on the band (46 % on 80 m), and none below 36; towards Cordoba, 0 to 9.5 % are above 70.
   - The comparison with N6BV stays on rows 1 to 35.
@@ -219,12 +220,10 @@ First square with the list, GF05 (`--snr 10`): 145 points computed, none failed,
   Middle East and the eastern Mediterranean, Hawaii, northern and eastern Australia. The known failure of the
   model, now destination by destination; the rule for 80 m is what fills them.
 - 80 m towards a single zone stands on little: 87 modes towards Western Europe against some 2,800 on 20 m.
-- Known limit of the format as it is today (rows to 90 degrees are decided, see "Decisions taken"): the rows
-  end at 35 degrees, and at short distances the angles are above that. From
-  GF05, Uruguay (260 km) opens on every band and every angle is above 35 degrees, so the file is empty; Cordoba
-  (600 km) is empty from 17 m to 10 m and keeps 27 % of its modes on 80 m. A destination point within 100 km of
-  the origin is not computed at all (Buenos Aires from GF05). Very high angles to a very near place: the empty
-  files are right.
+- The rows ended at 35 degrees until 2026-12-11, and at short distances the angles are above that: from GF05 the
+  file towards Uruguay (260 km) was empty and Cordoba (600 km) kept 27 % of its modes on 80 m. With rows to 90
+  both are whole. A destination point within 100 km of the origin is still not computed at all (Buenos Aires from
+  GF05).
 - To look into, not now: towards 12 of the destinations with an empty 80 m column (13,000 to 16,500 km) the
   model does open a handful of modes, 1 to 35 of some 7,000, and they fall outside rows 1 to 35. Looked at for
   two of them: towards zone 17, 91 % above 35 degrees and the rest below 1; towards northern Australia, all above

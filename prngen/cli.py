@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .bands import BANDS
+from .bands import BANDS, FOM_MAX
 from .compare import compare
 from .fom import fom_rows
 from .deck import SystemParams, build_deck
@@ -41,7 +41,7 @@ def _summary(hist, stats):
     for band, column in hist.items():
         s = stats[band]
         print(f"{band:>5} {s['open']:6d} {s['cells']:6d} {s['modes']:7g} {mean_angle(column):6.1f} "
-              f"{s['below_min']:5.1f}% {s['above_max']:5.1f}%")
+              f"{s['below_min']:5.1f}% {s['above_fom']:5.1f}%")
 
 
 def _modes(stats):
@@ -783,9 +783,10 @@ def cmd_compare(args):
             # Ours minus reference, in percentage points, after normalising both columns to 100.
             print("\nours minus reference per angle (percentage points)")
             print(f"{'Elev':>5}" + "".join(f"{b:>7}" for b in bands))
-            share = lambda col: {a: 100.0 * v / (sum(col.values()) or 1.0) for a, v in col.items()}
+            low = lambda col: {a: v for a, v in col.items() if a <= FOM_MAX}
+            share = lambda col: {a: 100.0 * v / (sum(low(col).values()) or 1.0) for a, v in low(col).items()}
             norm = {b: (share(ours[b]), share(ref[b])) for b in bands}
-            for angle in range(1, 36):
+            for angle in range(1, FOM_MAX + 1):
                 print(f"{angle:5d}" + "".join(f"{norm[b][0].get(angle, 0.0) - norm[b][1].get(angle, 0.0):+7.1f}"
                                                for b in bands))
 

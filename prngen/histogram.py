@@ -3,7 +3,7 @@
 The weighting implemented here is provisional (step 1.3 of docs/BACKGROUND.md). See docs/WEIGHTING.md.
 """
 
-from .bands import ANGLE_MAX, ANGLE_MIN, BANDS
+from .bands import ANGLE_MAX, ANGLE_MIN, BANDS, FOM_MAX
 
 WEIGHTS = ("count", "rel")
 
@@ -20,8 +20,10 @@ def build_histogram(records, *, bands=BANDS, weight="count", min_rel=0.0, ssn_we
     weight "rel":   it counts REL instead (a mode open 20 % of the days counts 0.2).
     ssn_weights {ssn: factor} multiplies the weight of every record of that sunspot level (default 1; 0 drops it).
     Marker n covers n.00 to n.99 degrees, as in OH6BG's Elevation-Angle Analyzer, so angles below ANGLE_MIN
-    belong to no marker and are left out. Percentages are normalised over ANGLE_MIN..ANGLE_MAX; the shares left
-    out below and above are reported in the stats.
+    belong to no marker and are left out. Percentages are normalised over ANGLE_MIN..ANGLE_MAX, 1 to 90 degrees,
+    so a column says what share of the time each angle is needed, however high; the share left out below is
+    reported in the stats, and so is the share of the column above FOM_MAX (stats[band]["above_fom"]), which the
+    figure of merit does not see.
     observed {band: {(month, UTC hour, SSN level), ...}} turns on, for those bands, the rule for hours the model
     does not open: when no mode of a month, hour and level has REL above min_rel and that month, hour and level
     is in the set, the modes within window dB (median SNR) of the best one of the hour count, one each whatever
@@ -37,7 +39,7 @@ def build_histogram(records, *, bands=BANDS, weight="count", min_rel=0.0, ssn_we
     by_freq = {round(freq, 1): band for band, freq in bands.items()}
     raw = {band: {} for band in bands}
     stats = {band: {"cells": 0, "open": 0, "modes": 0, "added": 0, "hours_open": 0, "hours_added": 0,
-                    "above_max": 0.0, "below_min": 0.0} for band in bands}
+                    "above_max": 0.0, "below_min": 0.0, "above_fom": 0.0} for band in bands}
     observed = {band: hours for band, hours in (observed or {}).items() if band in bands}
     best = {}   # (band, month, ssn, hour) -> [highest REL, highest SNR] of the hour, for the bands with the rule
     if observed:
@@ -89,6 +91,7 @@ def build_histogram(records, *, bands=BANDS, weight="count", min_rel=0.0, ssn_we
             else stats[band]["added"]
         hist[band] = {a: (100.0 * bins.get(a, 0.0) / total if total else 0.0)
                       for a in range(ANGLE_MIN, ANGLE_MAX + 1)}
+        stats[band]["above_fom"] = 100.0 * sum(v for a, v in bins.items() if a > FOM_MAX) / total if total else 0.0
         everything = total + stats[band]["above_max"] + stats[band]["below_min"]
         for key in ("above_max", "below_min"):
             stats[band][key] = 100.0 * stats[band][key] / everything if everything else 0.0

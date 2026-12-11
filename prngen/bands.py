@@ -105,4 +105,5 @@ MONTHS = tuple(range(1, 13))
 SSNS = (5, 25, 50, 75, 100, 150)
 
 ANGLE_MIN = 1   # first row of the .PRN file, degrees
-ANGLE_MAX = 35  # last row; the Terrain Analyzer's figure of merit uses 1 to 35
+ANGLE_MAX = 90  # last row: every angle a mode can arrive at, so that a column adds up to 100 over all of them
+FOM_MAX = 35    # the figure of merit, HFTA's and the Terrain Analyzer's, uses rows 1 to 35; so do the comparisons

@@ -23,10 +23,10 @@ The table reflects the first runs of 2026-12-08 (see "What the first runs showed
 | A mode counts when | its REL > 0 (`--min-rel` changes it) | `histogram.py` |
 | Weight of a mode | 1 (`--weight count`) or REL (`--weight rel`) | `histogram.py` |
 | Bins | marker n covers n.00 to n.99; angles below 1 degree are left out (as OH6BG does) | `histogram.py` |
-| Rows | 1 to 35 degrees, each band normalised to 100 % over those rows | `histogram.py` |
+| Rows | 1 to 90 degrees, each band normalised to 100 % over those rows (to 35 until 2026-12-11). The figure of merit and the comparisons use rows 1 to 35 as they are | `histogram.py`, `fom.py`, `compare.py` |
 | Months and SSN levels | all weighted the same | `histogram.py` |
 | 80 m, hours the model does not open | counted when the table of observed hours has them (`--observed-origin`): the modes within 5 dB of the best one of the hour (`--window`), one each. How many came in that way is the row `Added` of the file | `histogram.py`, `observed.py` |
-| Modes behind a band | written as the last row of the file (`Modes`): the modes counted in rows 1 to 35, the weight of the column when destinations are added (`prngen combine`) | `histogram.py`, `prnfile.py` |
+| Modes behind a band | written as the last row of the file (`Modes`): the modes counted in the rows, the weight of the column when destinations are added (`prngen combine`) | `histogram.py`, `prnfile.py` |
 
 ## Open questions
 
@@ -256,6 +256,35 @@ it ([RBN.md](RBN.md), "From stations and skimmers to places and destinations").
   reviewed. The table of observed hours by place is not in the repository yet for the same reason.
 - `prngen observed-check` applies the rule to records already saved, for several radii and minimums, and counts
   how many squares of the world have anything within the radius.
+
+### Rows to 90 degrees (2026-12-11)
+
+Until now a column was normalised over rows 1 to 35, so a destination reached mostly at high angles looked like
+any other, and the figure of merit, which adds rows 1 to 35 without dividing by what is in them, came out too
+high towards near places. The rows now go to 90 and a column adds up to 100 over all of them.
+
+From GF05, share of the open modes of each band by rows:
+
+| | Uruguay, 36 to 70 | Uruguay, above 70 | Cordoba, 1 to 35 | Cordoba, 36 to 70 | Cordoba, above 70 |
+|---|---|---|---|---|---|
+| 80 m | 54 % | 46 % | 25 % | 73 % | 1.4 % |
+| 40 m | 51 % | 49 % | 30 % | 65 % | 5.3 % |
+| 30 m | 49 % | 51 % | 20 % | 70 % | 9.5 % |
+| 20 m | 56 % | 44 % | 1 % | 95 % | 4.6 % |
+| 17 m to 10 m | 72 to 78 % | 22 to 28 % | none | all | none |
+
+- Towards Uruguay no mode arrives below 36 degrees and the highest is at 85.6: the file was empty and now has
+  every band. Stopping at 70, as N6BV's files do, would still lose about half of it on the low bands.
+- A far destination does not change: towards Western Europe everything is below 36 degrees.
+- What `Modes` counts changes with it: the modes in rows 1 to 90. Files written before are not comparable in
+  that row.
+- `compare` takes both files on rows 1 to 35, each normalised there, so a file of 90 rows, one of 70 and one of
+  35 are compared on what they share. `fom` adds rows 1 to 35 as they are.
+- The Terrain Analyzer reads the new files without change: its parser keeps rows 0 to 90 and skips `Modes` and
+  `Added`. Checked with its own parser: towards Cordoba on 80 m a flat 0 dBi antenna now gets a figure of merit
+  of -6.0 dB, because three quarters of the time are above 35 degrees; towards Uruguay there is no figure at
+  all, nothing being below 36. The tool itself uses rows 1 to 35 only (figure of merit, charts, patterns): making
+  use of the rest is a change in its repository.
 
 ### From the sunspot number of today to the scale VOACAP expects
 
