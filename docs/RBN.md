@@ -634,6 +634,23 @@ rule can be the simple one: a band counts as open in a month and hour when the m
 signal. The model also opens hours that were never heard, many where the destination has few skimmers (126 of 163
 from Spain to southern Africa) and few where it has many (9 of 140 from here to North America); those stay.
 
+### The hours the rule adds towards Europe are two seasons (2026-12-10)
+
+The 48 months and hours with signal that the model does not open towards Europe are not spread over the year:
+
+- 20 and 21 UTC from April to August: sunset here, with Europe already in the dark. Seen best the other way round,
+  European stations heard by the skimmers here (160 day-hours at 21 UTC in May, 124 in July, 106 in August).
+- 07 to 09 UTC from November to February: sunrise in Europe and, an hour later, here; both ends in twilight at
+  nearly the same time. From April to September there is nothing after 05 UTC.
+
+They are real openings, known from the air. `queries/80m-edge-days.sql` lists the days. In the direction that can
+be trusted (heard here), and only since there are skimmers here (2019 on): 134 days with the sunset opening and
+88 with the sunrise one; in 2019, the year with most, 43 and 28 days, about a quarter of the days of each season.
+Contest weekends hold close to half of the spots but few of the days: 16 of 134 and 22 of 88; the rest are
+ordinary days, as many on weekdays as at weekends for the sunrise opening. So they are routine in their season,
+weaker than the middle of the night, and not an effect of contests. The higher angles of those hours fit a little
+absorption left in the D layer.
+
 ## What has to be handled before using it
 
 - About 70 of the 391 spots on 80 m fall between 12 and 22 UTC. They are not all errors: from 19 to 22 UTC the

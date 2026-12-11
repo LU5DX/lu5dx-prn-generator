@@ -1,0 +1,147 @@
+code,name,cq_zone,lat,lon,kind
+Z01,Alaska and north-western Canada (Anchorage),1,61.2,-149.9,zone
+Z02,North-eastern Canada (Goose Bay),2,53.3,-60.4,zone
+Z06,Mexico (Mexico City),6,19.4,-99.1,zone
+Z07,Central America (Managua),7,12.1,-86.3,zone
+Z08,Caribbean (Santo Domingo),8,18.5,-69.9,zone
+Z09,Northern South America (Caracas),9,10.5,-66.9,zone
+Z10,"Ecuador, Peru, Bolivia (Lima)",10,-12,-77,zone
+Z14,Western Europe (Lorraine),14,49,5,zone
+Z15,Central Europe (Vienna),15,48.2,16.4,zone
+Z16,Eastern Europe (Moscow),16,55.8,37.6,zone
+Z17,"Urals, Kazakhstan, Central Asia (Omsk)",17,55,73.4,zone
+Z18,Central Siberia (Novosibirsk),18,55,82.9,zone
+Z19,Russian Far East (Khabarovsk),19,48.5,135.1,zone
+Z20,Balkans and eastern Mediterranean (Istanbul),20,41,29,zone
+Z21,"Arabia, Iran, Caucasus (Kuwait)",21,29.4,48,zone
+Z22,India and neighbours (Nagpur),22,21.1,79.1,zone
+Z23,Western China and Mongolia (Lanzhou),23,36.1,103.8,zone
+Z24,"Eastern China, Taiwan (Wuhan)",24,30.6,114.3,zone
+Z25,Japan and Korea (Tokyo),25,35.7,139.7,zone
+Z26,Indochina (Bangkok),26,13.8,100.5,zone
+Z27,"Philippines, Micronesia (Manila)",27,14.6,121,zone
+Z28,"Indonesia, Malaysia, Papua New Guinea (Jakarta)",28,-6.2,106.8,zone
+Z29,Western Australia (Perth),29,-31.9,115.9,zone
+Z30,Eastern Australia (Sydney),30,-33.9,151.2,zone
+Z31,Central Pacific (Honolulu),31,21.3,-157.9,zone
+Z32,New Zealand and South Pacific (Auckland),32,-36.8,174.8,zone
+Z33,North-western Africa (Casablanca),33,33.6,-7.6,zone
+Z34,North-eastern Africa (Cairo),34,30,31.2,zone
+Z35,West Africa (Accra),35,5.6,-0.2,zone
+Z36,Equatorial and south-western Africa (Luanda),36,-8.8,13.2,zone
+Z37,East Africa (Nairobi),37,-1.3,36.8,zone
+Z38,Southern Africa (Johannesburg),38,-26.2,28,zone
+Z39,Madagascar and Indian Ocean islands (Reunion),39,-20.9,55.5,zone
+Z40,"Iceland, Greenland, Svalbard (Reykjavik)",40,64.1,-21.9,zone
+US-AL,Alabama,4,32.8,-86.8,state
+US-AZ,Arizona,3,34.2,-111.7,state
+US-AR,Arkansas,4,34.9,-92.4,state
+US-CA,California,3,37.2,-119.4,state
+US-CO,Colorado,4,39,-105.5,state
+US-CT,Connecticut,5,41.6,-72.7,state
+US-DE,Delaware,5,39,-75.5,state
+US-FL,Florida,5,28.6,-82.4,state
+US-GA,Georgia,5,32.7,-83.4,state
+US-ID,Idaho,3,44.4,-114.6,state
+US-IL,Illinois,4,40,-89.2,state
+US-IN,Indiana,4,39.9,-86.3,state
+US-IA,Iowa,4,42.1,-93.5,state
+US-KS,Kansas,4,38.5,-98.4,state
+US-KY,Kentucky,4,37.5,-85.3,state
+US-LA,Louisiana,4,31.1,-92,state
+US-ME,Maine,5,45.4,-69.2,state
+US-MD,Maryland,5,39,-76.8,state
+US-MA,Massachusetts,5,42.3,-71.8,state
+US-MI,Michigan,4,44.3,-85.4,state
+US-MN,Minnesota,4,46.3,-94.3,state
+US-MS,Mississippi,4,32.7,-89.7,state
+US-MO,Missouri,4,38.4,-92.5,state
+US-MT,Montana,4,47,-109.6,state
+US-NE,Nebraska,4,41.5,-99.8,state
+US-NV,Nevada,3,39.3,-116.6,state
+US-NH,New Hampshire,5,43.7,-71.6,state
+US-NJ,New Jersey,5,40.2,-74.7,state
+US-NM,New Mexico,4,34.4,-106.1,state
+US-NY,New York,5,42.9,-75.5,state
+US-NC,North Carolina,5,35.6,-79.4,state
+US-ND,North Dakota,4,47.5,-100.5,state
+US-OH,Ohio,4,40.3,-82.8,state
+US-OK,Oklahoma,4,35.6,-97.5,state
+US-OR,Oregon,3,43.9,-120.6,state
+US-PA,Pennsylvania,5,40.9,-77.8,state
+US-RI,Rhode Island,5,41.7,-71.6,state
+US-SC,South Carolina,5,33.9,-80.9,state
+US-SD,South Dakota,4,44.4,-100.2,state
+US-TN,Tennessee,4,35.9,-86.4,state
+US-TX,Texas,4,31.5,-99.3,state
+US-UT,Utah,3,39.3,-111.7,state
+US-VT,Vermont,5,44.1,-72.7,state
+US-VA,Virginia,5,37.5,-78.9,state
+US-WA,Washington,3,47.4,-120.5,state
+US-WV,West Virginia,5,38.6,-80.6,state
+US-WI,Wisconsin,4,44.6,-89.9,state
+US-WY,Wyoming,4,43,-107.5,state
+LU-NOA,"Argentina, north-west (Salta, Tucuman)",13,-25.5,-65.5,region
+LU-NEA,"Argentina, north-east (Corrientes, Resistencia)",13,-27.5,-58.8,region
+LU-COR,"Argentina, Cordoba",13,-31.4,-64.2,region
+LU-BUE,"Argentina, Buenos Aires",13,-34.6,-58.4,region
+LU-SCZ,"Argentina, centre of Santa Cruz",13,-48.8,-70.2,region
+LU-TDF,"Argentina, Tierra del Fuego",13,-54.3,-67.7,region
+LU-ANN,"Argentine Antarctica, north (Marambio)",13,-64.2,-56.6,region
+LU-ANS,"Argentine Antarctica, south (Belgrano II)",13,-77.9,-34.6,region
+CX,"Uruguay, centre (Durazno)",13,-33.4,-56.5,region
+PY1,"Brazil, PY1 (Rio de Janeiro)",11,-22.9,-43.2,region
+PY2,"Brazil, PY2 (Sao Paulo)",11,-23.5,-46.6,region
+PY3,"Brazil, PY3 (Porto Alegre)",11,-30,-51.2,region
+PY4,"Brazil, PY4 (Belo Horizonte)",11,-19.9,-43.9,region
+PY5,"Brazil, PY5 (Curitiba)",11,-25.4,-49.3,region
+PY7,"Brazil, PY7 (Recife)",11,-8.1,-34.9,region
+PY8,"Brazil, PY8 (Manaus)",11,-3.1,-60,region
+PY9,"Brazil, PY9 (Cuiaba)",11,-15.6,-56.1,region
+CE1,"Chile, CE1 (Antofagasta)",12,-23.7,-70.4,region
+CE2,"Chile, CE2 (Valparaiso)",12,-33,-71.6,region
+CE3,"Chile, CE3 (Santiago)",12,-33.5,-70.7,region
+CE4,"Chile, CE4 (Talca)",12,-35.4,-71.7,region
+CE5,"Chile, CE5 (Concepcion)",12,-36.8,-73.1,region
+CE6,"Chile, CE6 (Temuco)",12,-38.7,-72.6,region
+CE7,"Chile, CE7 (Puerto Montt)",12,-41.5,-72.9,region
+CE8,"Chile, CE8 (Punta Arenas)",12,-53.2,-70.9,region
+LU-CUY,"Argentina, Cuyo (Mendoza)",13,-32.9,-68.8,region
+LU-PAT,"Argentina, northern Patagonia (Neuquen)",13,-39,-68.1,region
+PY6,"Brazil, PY6 (Salvador)",11,-13,-38.5,region
+ZP,Paraguay (Asuncion),11,-25.3,-57.6,region
+LU-Z,Islas Malvinas Argentinas,13,-51.7,-57.9,region
+CE0Y,Easter Island,12,-27.1,-109.4,region
+VE1,"Canada, Nova Scotia (Halifax)",5,44.6,-63.6,region
+VE2,"Canada, Quebec (Montreal)",5,45.5,-73.6,region
+VE3,"Canada, Ontario (Toronto)",4,43.7,-79.4,region
+VE4,"Canada, Manitoba (Winnipeg)",4,49.9,-97.1,region
+VE5,"Canada, Saskatchewan (Regina)",4,50.4,-104.6,region
+VE6,"Canada, Alberta (Calgary)",4,51,-114.1,region
+VE7,"Canada, British Columbia (Vancouver)",3,49.3,-123.1,region
+VE9,"Canada, New Brunswick (Fredericton)",5,45.9,-66.6,region
+VO1,"Canada, Newfoundland (St. John's)",5,47.6,-52.7,region
+VE8,"Canada, the north (Yellowknife)",1,62.5,-114.4,region
+R1,"Russia, north-west (St. Petersburg)",16,59.9,30.3,region
+R4,"Russia, Volga (Samara)",16,53.2,50.2,region
+R6,"Russia, south (Krasnodar)",16,45,39,region
+R9U,"Russia, Urals (Yekaterinburg)",17,56.8,60.6,region
+R0I,"Russia, eastern Siberia (Irkutsk)",18,52.3,104.3,region
+R0K,"Russia, Kamchatka (Petropavlovsk)",19,53,158.7,region
+BY1,"China, BY1 (Beijing)",24,39.9,116.4,region
+BY2,"China, BY2 (Changchun)",24,43.9,125.3,region
+BY3,"China, BY3 (Shijiazhuang)",24,38,114.5,region
+BY4,"China, BY4 (Shanghai)",24,31.2,121.5,region
+BY5,"China, BY5 (Fuzhou)",24,26.1,119.3,region
+BY7,"China, BY7 (Guangzhou)",24,23.1,113.3,region
+BY8,"China, BY8 (Chengdu)",24,30.7,104.1,region
+BY0,"China, BY0 (Urumqi)",23,43.8,87.6,region
+VK3,"Australia, Victoria (Melbourne)",30,-37.8,145,region
+VK4,"Australia, Queensland (Brisbane)",30,-27.5,153,region
+VK5,"Australia, South Australia (Adelaide)",30,-34.9,138.6,region
+VK7,"Australia, Tasmania (Hobart)",30,-42.9,147.3,region
+VK8,"Australia, Northern Territory (Darwin)",29,-12.5,130.8,region
+VU-N,"India, north (Delhi)",22,28.6,77.2,region
+VU-S,"India, south (Bangalore)",22,13,77.6,region
+YB-E,"Indonesia, east (Makassar)",28,-5.1,119.4,region
+FO,French Polynesia (Tahiti),32,-17.5,-149.6,region

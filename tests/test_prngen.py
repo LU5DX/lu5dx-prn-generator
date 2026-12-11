@@ -422,6 +422,19 @@ class NodesTest(unittest.TestCase):
                          {"BG8ZZZ": "OL29", "BH4ZZZ-1": "PM02", "JA4ZZZ": "PM64", "7L4ZZZ": "PM95"})
 
 
+class DestinationsTest(unittest.TestCase):
+    def test_the_list_of_destinations_is_sound(self):
+        import csv
+        path = Path(__file__).resolve().parent.parent / "data" / "destinations.csv"
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(len({row["code"] for row in rows}), len(rows))
+        self.assertEqual({int(row["cq_zone"]) for row in rows}, set(range(1, 41)))  # every zone has a destination
+        for row in rows:
+            self.assertTrue(-90 <= float(row["lat"]) <= 90 and -180 <= float(row["lon"]) <= 180, row)
+            self.assertIn(row["kind"], ("zone", "state", "region"))
+
+
 class BatchTest(unittest.TestCase):
     def test_squares_and_chunks(self):
         squares = batch.load_squares()

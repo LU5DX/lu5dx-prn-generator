@@ -19,10 +19,19 @@ in GitHub Actions.
 - Angles for the hours that come only from observation: the modes close to the best of the hour, 5 to 8 dB on
   the paths where the model is on the edge ([WEIGHTING.md](WEIGHTING.md)); the 80 m column towards Europe moves
   1.5 to 2.5 dB with it. Lower confidence on the paths the model cannot reach.
-- Next: settle that window, check the factor between sunspot scales, put the rule in the generator, and then
-  160 m with the same signal table.
+- The destinations are decided: the CQ zones with the large ones divided, 146 in all.
+- Next: the generator with those destinations; the rule for 80 m inside it; how a square with no observations
+  of its own takes them from its surroundings; and the table of hours for 160 m.
 
 ## Decisions taken
+
+- 80 m (2026-12-10): the rule is good enough to go ahead. A month and hour counts as open when the model opens it
+  or when the archive shows signal; the hours that come only from observation take the modes within a few dB of
+  the best one of the hour and are marked as of lower confidence.
+- 160 m (2026-12-10): no column of angles. VOACAP does not reach it and nothing observed says at what angle the
+  signals arrive. It matters little for what the files are for: stations on 160 m use verticals, which radiate
+  low whatever is done, and nobody chooses the height of a horizontal antenna a wavelength or two up on that
+  band. What can be given, from the archive alone, is when the band opens towards each destination.
 
 - VOACAP runs in GitHub Actions (`.github/workflows/generate.yml`), not on my PC. WSL is an alternative only.
 - Method 25, every mode. Method 30 beyond 10,000 km uses the long-path model and reports a fixed set of angles;
@@ -126,35 +135,35 @@ known failure of the model, where real openings exist. The result is kept as Git
 disk under `out/world`; it is not published. It is version 0: to be regenerated once the low-band rule exists,
 and it still lacks the small-island DXCC entities and Antarctica.
 
-## More destinations (open, 2026-12-09)
+## Destinations (decided 2026-12-10)
 
-Seven regions are too few. From W1, Morocco is not South Africa; from Buenos Aires, Spain is not Romania, Latvia
-or European Russia. The seven stay as they are for now; this is to be decided after the low-band rule.
+Seven regions were too few: from W1, Morocco is not South Africa; from Buenos Aires, Spain is not Romania, Latvia
+or European Russia. The destinations are now the 40 CQ zones, with the large ones divided, 146 in all
+(`data/destinations.csv`: code, name, CQ zone, latitude, longitude, kind).
 
-How fine: by CQ zone (40) or by ITU zone (75)? Points in favour of CQ zones:
+- CQ zones because they separate every example above (Morocco 33 and South Africa 38; Spain 14, Latvia 15,
+  European Russia 16, Romania 20) and because the observed data is keyed the same way: the CQ WW exchange is the
+  zone, and RBN spots map to it.
+- Divided: the United States by state (Alaska and Hawaii are zones 1 and 31); Canada, Russia, China and Australia
+  by call area or state; India and Indonesia in two; and South America in detail: Argentina in ten regions, two
+  of them in Antarctica, Uruguay, Brazil by call area, Chile by call area, Paraguay, the Falklands, Easter Island.
+- A zone is represented by the place where its activity is, not by its geographic centre (the centre of zone 19
+  is empty Siberia, that of zone 31 is ocean); a state or a province, by its centre.
+- A zone has a row of its own only when its regions leave part of it uncovered, and the row then stands for the
+  rest. Zones 3, 4, 5, 11, 12 and 13 have none. "All of a zone" is the sum of the rows with that zone.
 
-- They separate every example above: Morocco is zone 33 and South Africa 38; Spain 14, Latvia 15, European Russia
-  16, Romania 20.
-- The observed data is keyed the same way. The CQ WW exchange is the CQ zone, and RBN spots can be mapped to it by
-  prefix, so each destination can be checked against real openings. Nothing comparable exists by ITU zone.
-- Cost. Compute grows with the number of destination points, not of destinations: today 56 points per square. Forty
-  zones with about three points each would be 120 points, roughly twice the 95 job-hours of the first run. ITU
-  zones would double that again.
-- Size. As .PRN text, 40 files of 2.3 kB per square are about 890 MB for 9,631 squares. In the compact format of
-  [BACKGROUND.md](BACKGROUND.md) (one byte per band and angle) it is about 12 kB per square, 120 MB in all before
-  compression.
+Still to do before the generator uses the list:
 
-Generate it, or tell users how to get more detail? Both, with the split in the right place:
-
-- Generate at the fine level (one histogram per zone) and keep, with each band, how many modes are behind it, not
-  only the percentages. Then any coarser destination ("Europe" = zones 14, 15, 16 and 20) is a weighted sum that the
-  Terrain Analyzer can build on the spot, with the weights the user chooses. The contest logs can supply sensible
-  default weights: how many QSOs each zone gives from a given origin.
-- For anything else (a single country, a DXpedition target, other parameters), the workflow already runs from a fork
-  with nothing to install. That needs a short how-to, not more precomputed data.
-
-To settle before doing it: the points that represent each zone (large zones need several), what a zone means for an
-origin inside it or next to it (the South America problem again), and the cap of 12 destinations in the tool.
+- Generate at this level and keep, with each band, how many modes are behind it and not only the percentages.
+  Then any coarser destination ("Europe", "the east coast") is a weighted sum the Terrain Analyzer builds on the
+  spot. The contest logs can supply default weights: how many QSOs each zone gives from a given origin.
+- One point per destination gives a histogram with spikes, each distance having its own hop angles. That is right
+  for a state or a province; a whole zone standing on one point should keep several.
+- The Terrain Analyzer takes 12 destinations at most: it has to let the user pick from the list, or group.
+- Cost: 146 points against 56 today, about 250 job-hours for every square instead of 95; in the compact format
+  of [BACKGROUND.md](BACKGROUND.md) about 40 kB per square, 400 MB in all before compression.
+- For anything else (a single country, a DXpedition target), the workflow runs from a fork with nothing to
+  install. That needs a short how-to, not more precomputed data.
 
 ## Next steps, in order
 
@@ -212,9 +221,9 @@ origin inside it or next to it (the South America problem again), and the cap of
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
-5. Decide the destinations: by CQ zone, as argued above, which also replaces the regions that do not work today
-   (South America from LU, South Asia).
-6. Then, and only then: more destinations (about 20), every 4-character square with land, the compact file format,
+5. The destinations: decided, see above. To do: the generator reads `data/destinations.csv`, with several
+   points for the zones that stand on one, and keeps the number of modes with each band.
+6. Then, and only then: every 4-character square with land, the compact file format,
    publication, and loading by locator in the Terrain Analyzer.
 
 ## Observed data: which source for what
