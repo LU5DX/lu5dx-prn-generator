@@ -17,7 +17,7 @@ the RBN community. Pending: write to them when there is something to show.
 | Observed hours | `prngen rbn-observed --origin LU --prefix LU CX` | `data/observed-80m.csv`: 2,424 rows, 38 kB, in the repository; `data/ssn-levels.csv` | under a second |
 | Skimmers | `prngen rbn-locate` | `out/skimmer-grids.csv`: locator of the skimmers behind 98 % of the spots | 10 min, with HamQTH |
 | Places | `prngen rbn-places` | `out/rbn-places.parquet`: 80 m and 160 m by place and destination, 27,055,918 rows, 67 MB | 7 min |
-| Observed hours by place | `prngen rbn-observed-places --out <folder>` | One packed file per band and month: 9.1 MB for 80 m and 4.0 MB for 160 m with the hours folded | 11 s |
+| Observed hours by place | `prngen rbn-observed-places --out data/observed --form mask --band 80m` | `data/observed/`: twelve packed files for 80 m with the hours folded, 1,980,206 rows, 9.1 MB, in the repository, and `places.csv` (413 regions and countries) | 37 s |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so
 the local copy is for speed and to avoid asking the RBN server for the same files again.
@@ -892,8 +892,23 @@ Squares of the world with at least one place lending hours, of 9,631 with land:
 | 250 km | 3,955 (41 %) | 3,938 | 3,934 |
 | 500 km | 6,074 (63 %) | 6,067 | 6,066 |
 
-The rest keep the model alone. Not measured yet: how many different stations and skimmers stand behind the added
-hours of each square.
+The rest keep the model alone.
+
+Both tables above were made with a required SNR of 24 dB/Hz, the default of `generate`, not the 10 dB/Hz of the
+runs by square: with 10 the model opens more hours and fewer are left to add. They show how the radius and the
+minimum of days move the result, not how many hours a file ends up with.
+
+**Again with a point for each Argentine province** (same day, 500 km, 1 day, same 24 dB/Hz):
+
+| Square | Places lending hours | Added | Destinations that get any |
+|---|---|---|---|
+| GF05 | 14 (the city and the province of Buenos Aires, Entre Rios and Santa Fe among them) | 10,171 | 107 |
+| JO50 | 58 | 13,954 | 133 |
+
+- GF05 now has 470 of the 526 hours of the trial towards Europe, 616 of 676 towards North America, 153 of 162
+  towards Japan, Korea and China and 107 of 193 towards Oceania; all but 7 of its hours were in that table.
+- JO50 is as before, as it should be. 6,103 of the 9,631 squares have a place lending hours within 500 km.
+- Settled with this: 500 km and a minimum of 1 day. The table for the generator is `data/observed/`.
 
 ## What is still to be handled
 

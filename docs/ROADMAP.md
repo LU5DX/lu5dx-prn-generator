@@ -332,12 +332,9 @@ Still to do:
      takes the hours of the places within a radius (500 km unless told otherwise), a region or a country counts
      only when it fits in that radius, and with nothing within it the model stands alone. The table goes to the
      repository with the hours folded, one file per band and month. In the generator since 2026-12-11
-     (`--observed-places`, `--radius`, `--min-days`; [WEIGHTING.md](WEIGHTING.md)), with 500 km and 1 day as
-     provisional values. First validation done ([RBN.md](RBN.md)). To do, in this order: review the points of
-     the Argentine provinces in the table of rules by callsign and place by hand the stations of Argentina,
-     Uruguay and Chile with the most spots and no locator; run the pass and the validation again; count the
-     different stations and skimmers behind the added hours; choose radius and minimum; write the table to
-     `data/observed/` and commit it.
+     (`--observed-places`, `--radius`, `--min-days`; [WEIGHTING.md](WEIGHTING.md)). Radius 500 km and a minimum
+     of 1 day are the values of this version, and the table is in `data/observed/` (80 m). Not done, and
+     dropped for now: counting the different stations and skimmers behind the added hours of a square.
    - Left for later in the table of zones: seven countries with stations of their own are one callsign short of
      the five a prefix needs to get a CQ zone (7X, ZC4, V8, S9, TN, T5, TI9; four each). Their stations get no
      destination meanwhile. The logs read so far are those of Argentine stations; a run of `log-zones` with the

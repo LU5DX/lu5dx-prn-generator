@@ -235,7 +235,7 @@ surroundings.
 It reproduces the trial: the same hours (427 + 223 towards Europe, 751 + 107 towards North America, 283 + 67
 towards Oceania, 0 + 162 towards Japan) and the same mean angles for windows of 5, 8 and 15 dB.
 
-### The rule for any square (2026-12-11, provisional)
+### The rule for any square (2026-12-11)
 
 The trial worked for one origin defined by country. For a square, the observed hours come from the places near
 it ([RBN.md](RBN.md), "From stations and skimmers to places and destinations").
@@ -251,9 +251,11 @@ it ([RBN.md](RBN.md), "From stations and skimmers to places and destinations").
   run says, for each square, how many squares, regions and countries lent hours and how near the nearest is.
 - `--min-days` asks that an hour was seen on that many days at one place, counted over every sunspot level; the
   hour is then added at the levels it was seen at.
-- **Radius 500 km and a minimum of 1 day are provisional values**, in the code so that the rule can be run, not
-  chosen yet. They are to be settled with the validation below once the places of the Argentine stations are
-  reviewed. The table of observed hours by place is not in the repository yet for the same reason.
+- **Radius 500 km and a minimum of 1 day** are the values of this version. The table of hours is in the
+  repository with them (`data/observed/`: 80 m, twelve packed files, 9.1 MB, and the points of the regions and
+  countries), which is where `--observed-places` looks unless told otherwise. A minimum of days other than 1
+  needs the table written again (`rbn-observed-places --min-days`), since the files in the repository keep the
+  hours and not the days.
 - `prngen observed-check` applies the rule to records already saved, for several radii and minimums, and counts
   how many squares of the world have anything within the radius.
 
