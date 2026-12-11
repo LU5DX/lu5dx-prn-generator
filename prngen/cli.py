@@ -618,8 +618,9 @@ def cmd_rbn_places(args):
     todo = [{"source": str(s), "target": str(work / s.name), "assignments": str(work / "assigned"),
              "signal": args.signal, "grids": args.grids, "min_skimmers": args.min_skimmers,
              "window": args.window * 60, "khz": args.khz, "temp": str(work / "_tmp"), "threads": threads,
-             "memory": args.memory}
-            for s in sources if args.fresh or args.only or not (work / s.name).is_file()]
+             "memory": args.memory, "who": str(work / "who" / s.name)}
+            for s in sources if args.fresh or args.only or not (work / s.name).is_file()
+            or not (work / "who" / s.name).is_file()]
     todo.sort(key=lambda job: -Path(job["source"]).stat().st_size)
     started = time.perf_counter()
     print(f"{len(todo)} months to do, {jobs} at a time, {threads} threads each", flush=True)
@@ -648,6 +649,8 @@ def cmd_rbn_places(args):
     rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
     print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB; "
           f"{time.perf_counter() - started:.0f} s")
+    count = rbn.place_stations(work / "who", args.stations_out)
+    print(f"{args.stations_out}: the different stations of {count:,d} places and countries")
 
 
 def cmd_rbn_signal(args):
@@ -982,6 +985,8 @@ def main(argv=None):
     rp.add_argument("--parquet", default="out/rbn-parquet")
     rp.add_argument("--work", default="out/rbn-places", help="one result per month is kept here, so the run can resume")
     rp.add_argument("--out", default="out/rbn-places.parquet")
+    rp.add_argument("--stations-out", default="out/rbn-place-stations.csv",
+                    help="place, pfx, stations, with_signal: how many different stations each place and country has")
     rp.add_argument("--stations", default="out/station-grids.csv", help="dx, pfx, place, level, lat, lon: where the stations are")
     rp.add_argument("--grids", default="out/skimmer-grids.csv", help="locators of the skimmers, from rbn-locate")
     rp.add_argument("--skimmers", default="out/skimmers.csv", help="de, pfx: the country of each skimmer")

@@ -368,13 +368,28 @@ COPY (
 """
 
 
+_WHO_SQL = """
+COPY (
+    SELECT coalesce(st.place, 'C:' || c.dx_pfx) AS place, c.dx_pfx AS pfx, c.dx, bool_or(s.band IS NOT NULL) AS signal
+    FROM counted c LEFT JOIN st USING (dx)
+    LEFT JOIN sig s ON s.band = c.band AND s.dx_pfx = c.dx_pfx AND s.de_pfx = c.de_pfx
+                   AND s.month = month(c.ts) AND s.utc_hour = hour(c.ts)
+    GROUP BY ALL
+) TO '{target}' (FORMAT parquet, COMPRESSION zstd)
+"""
+
+
 def month_places(source: Path, target: Path, assignments: Path, signal: Path, grids: Path, *,
                  min_skimmers: int = 2, window: int = 600, khz: float = 0.3, bands=LOW_BANDS,
-                 temp: Path | None = None, threads: int | None = None, memory: float | None = None) -> dict:
+                 temp: Path | None = None, threads: int | None = None, memory: float | None = None,
+                 who: Path | None = None) -> dict:
     """Summarise one monthly Parquet file by place and destination, for the bands given.
 
     assignments is the folder written by places.write_assignments (stations.csv, countries.csv, skimmers.csv);
     signal the table of rbn-signal; grids the locators of the skimmers (rbn-locate).
+    who, when given, is a work file that gets the stations left by the two tests, each with its place and
+    whether any of its spots falls in a month and hour with signal: what place_stations counts from. It holds
+    callsigns and is not for the repository.
     Returns the counts (spots read, wrong copies dropped, spots counted, rows written) and the seconds it took.
     """
     import duckdb
@@ -404,9 +419,36 @@ def month_places(source: Path, target: Path, assignments: Path, signal: Path, gr
     con.execute(_PLACES_SQL.format(target=part.as_posix()))
     rows = con.execute(f"SELECT count(*) FROM read_parquet('{part.as_posix()}')").fetchone()[0]
     part.replace(target)
+    if who is not None:
+        who = Path(who)
+        who.parent.mkdir(parents=True, exist_ok=True)
+        con.execute(_WHO_SQL.format(target=who.with_suffix(".part").as_posix()))
+        who.with_suffix(".part").replace(who)
     con.close()
     return {"read": read, "wrong": read - kept, "counted": counted, "rows": rows,
             "seconds": round(time.perf_counter() - started, 1)}
+
+
+def place_stations(folder: Path, target: Path) -> int:
+    """Count, over every month, the different stations of each place and country. Returns the rows written.
+
+    folder holds the work files of month_places (who). target is a CSV: place, pfx, stations (left by the
+    confirmation of two skimmers and the test for wrong copies) and with_signal (those with at least one spot in a
+    month and hour the table of signal marks). No callsign is written.
+    """
+    import duckdb
+
+    con = duckdb.connect()
+    rows = con.execute(f"""
+        SELECT place, pfx, count(DISTINCT dx) AS stations, count(DISTINCT dx) FILTER (WHERE signal) AS with_signal
+        FROM read_parquet('{(Path(folder) / "*.parquet").as_posix()}') GROUP BY ALL ORDER BY ALL""").fetchall()
+    con.close()
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", newline="\n", encoding="utf-8") as handle:
+        handle.write("place,pfx,stations,with_signal\n")
+        handle.write("".join(f"{place},{pfx},{stations},{signal}\n" for place, pfx, stations, signal in rows))
+    return len(rows)
 
 
 def places_job(job: dict) -> tuple[str, dict]:
@@ -414,7 +456,7 @@ def places_job(job: dict) -> tuple[str, dict]:
     return source.stem, month_places(source, job["target"], job["assignments"], job["signal"], job["grids"],
                                      min_skimmers=job["min_skimmers"], window=job["window"], khz=job["khz"],
                                      temp=Path(job["temp"]) / source.stem, threads=job["threads"],
-                                     memory=job.get("memory"))
+                                     memory=job.get("memory"), who=job.get("who"))
 
 
 def month_job(job: dict) -> tuple[str, dict]:

@@ -792,6 +792,22 @@ measure.
 - A region or a country counts as evidence for an origin only when it fits within the radius in use. For
   assigning a destination it always counts.
 
+**The rules by callsign** (`data/callsign-regions.csv`, since 2026-12-11 with a point for every row). Each rule
+leads to a place with a point of its own: the capital of the province in Argentina (the first letter of the
+suffix, checked against the regulations), the main town of the call area elsewhere. The destination is not
+written in the table: it comes from the point, the nearest of the country's own, as for a station with a locator.
+
+- `extent_km` says how far the stations of the place are taken to spread when fewer than 5 of them have a
+  locator to measure it. For the Argentine provinces it is the radius of a circle with the area of the
+  province; for the city of Buenos Aires, 20 km. Where there is a measure, the measure stands (the province of
+  Buenos Aires: 369 km measured, 313 by its area). With them 135 of the 222 regions have a spread, 81 within
+  250 km and 105 within 500; every Argentine province fits in 500 km.
+- `destination` overrides the nearest destination where that gives the wrong one: Santa Cruz, whose capital is
+  5 km nearer the point of Tierra del Fuego than its own.
+- The pass also counts the different stations of each place and country that the two tests leave
+  (`out/rbn-place-stations.csv`: place, country prefix, stations, and how many of them have a spot in a month
+  and hour with signal). The points of the zones are weighed with it.
+
 **Which destination a place belongs to.** A country divided into several destinations lists them in
 `data/country-destinations.csv`, and a point goes to the nearest of its own country's, never to a neighbour's
 however near. Every other country goes to the row of its CQ zone. A station of a divided country known by country

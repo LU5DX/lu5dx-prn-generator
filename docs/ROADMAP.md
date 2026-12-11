@@ -380,6 +380,13 @@ how a square with no observations of its own takes them from its surroundings.
 
 ## Known rough edges
 
+- Wrong copies that pass both tests, in rare countries (2026-12-11). After the confirmation by two skimmers and
+  the test for wrong copies, some countries with hardly any activity keep an implausible number of different
+  stations on 80 m and 160 m: Chad 309, Tuvalu 281, Somalia 171, Sudan 132. They are not real in that number.
+  Each wrongly copied callsign counts as one more station, so where stations are counted (the weights of the
+  points of zones 31, 34, 36 and 37) those countries weigh too much. Not looked into: the likely cure is to ask
+  that a station be heard in more than one month, which would also drop real one-day operations.
+
 - `prngen fom`'s "best height" column jumps between two humps of nearly equal value; ignore it.
 - The sunspot level per year in the crossing is a rough approximation.
 - The default of `generate` is still one point and 24 dB/Hz; the runs that match best use `--spread --snr 10`.

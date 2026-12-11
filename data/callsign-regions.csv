@@ -1,0 +1,100 @@
+country,rule,key,place,lat,lon,extent_km,destination,note
+LU,suffix,A,Ciudad de Buenos Aires,-34.61,-58.38,20,,the city itself
+LU,suffix,B,Ciudad de Buenos Aires,-34.61,-58.38,20,,the city itself
+LU,suffix,C,Ciudad de Buenos Aires,-34.61,-58.38,20,,the city itself
+LU,suffix,D,Buenos Aires,-34.92,-57.95,313,,La Plata
+LU,suffix,E,Buenos Aires,-34.92,-57.95,313,,La Plata
+LU,suffix,F,Santa Fe,-31.63,-60.7,206,,Santa Fe
+LU,suffix,GA-GO,Chaco,-27.45,-58.99,178,,Resistencia
+LU,suffix,GP-GZ,Formosa,-26.18,-58.18,151,,Formosa
+LU,suffix,H,Cordoba,-31.42,-64.18,229,,Cordoba
+LU,suffix,I,Misiones,-27.37,-55.9,97,,Posadas
+LU,suffix,J,Entre Rios,-31.73,-60.53,158,,Parana
+LU,suffix,K,Tucuman,-26.82,-65.22,85,,San Miguel de Tucuman
+LU,suffix,L,Corrientes,-27.47,-58.83,168,,Corrientes
+LU,suffix,M,Mendoza,-32.89,-68.84,218,,Mendoza
+LU,suffix,N,Santiago del Estero,-27.8,-64.26,208,,Santiago del Estero
+LU,suffix,O,Salta,-24.79,-65.41,222,,Salta
+LU,suffix,P,San Juan,-31.54,-68.54,169,,San Juan
+LU,suffix,Q,San Luis,-33.3,-66.34,156,,San Luis
+LU,suffix,R,Catamarca,-28.47,-65.78,181,,San Fernando del Valle de Catamarca
+LU,suffix,S,La Rioja,-29.41,-66.86,169,,La Rioja
+LU,suffix,T,Jujuy,-24.19,-65.3,130,,San Salvador de Jujuy
+LU,suffix,U,La Pampa,-36.62,-64.29,214,,Santa Rosa
+LU,suffix,V,Rio Negro,-40.81,-63.0,254,,Viedma
+LU,suffix,W,Chubut,-43.3,-65.1,267,,Rawson
+LU,suffix,XA-XO,Santa Cruz,-51.62,-69.22,279,LU-SCZ,Rio Gallegos
+LU,suffix,XP-XZ,Tierra del Fuego,-54.8,-68.3,82,,Ushuaia
+LU,suffix,Y,Neuquen,-38.95,-68.06,173,,Neuquen
+LU,suffix,Z,Antartida,-64.24,-56.63,,,Marambio: the letter does not tell the bases apart
+VE,digit,1,Halifax,44.6,-63.6,,,Nova Scotia
+VE,digit,2,Montreal,45.5,-73.6,,,Quebec
+VE,digit,3,Toronto,43.7,-79.4,,,Ontario
+VE,digit,4,Winnipeg,49.9,-97.1,,,Manitoba
+VE,digit,5,Regina,50.4,-104.6,,,Saskatchewan
+VE,digit,6,Calgary,51.0,-114.1,,,Alberta
+VE,digit,7,Vancouver,49.3,-123.1,,,British Columbia
+VE,digit,8,Yellowknife,62.5,-114.4,,,Northwest Territories
+VE,digit,9,Fredericton,45.9,-66.6,,,New Brunswick
+VE,prefix,VO1,St. John's,47.6,-52.7,,,Newfoundland
+VE,prefix,VO2,Goose Bay,53.3,-60.4,,,Labrador
+VE,prefix,VY1,Whitehorse,60.72,-135.06,,,Yukon
+VE,prefix,VY2,Charlottetown,46.24,-63.13,,,Prince Edward Island
+VE,prefix,VY0,Iqaluit,63.75,-68.52,,,Nunavut
+UA,digit,1,St. Petersburg,59.9,30.3,,,north-west
+UA,digit,2,Moscow,55.8,37.6,,,central
+UA,digit,3,Moscow,55.8,37.6,,,central (Moscow)
+UA,digit,4,Samara,53.2,50.2,,,Volga
+UA,digit,5,Moscow,55.8,37.6,,,central
+UA,digit,6,Krasnodar,45.0,39.0,,,south
+UA,digit,7,Krasnodar,45.0,39.0,,,south
+UA,digit,8,Samara,53.2,50.2,,,European side of the Urals
+UA,digit,9,Samara,53.2,50.2,,,European side of the Urals
+UA9,digit,8,Yekaterinburg,56.8,60.6,,,Urals and western Siberia
+UA9,digit,9,Yekaterinburg,56.8,60.6,,,Urals and western Siberia: Omsk (Z17) and Novosibirsk (Z18) are 9 too
+UA9,digit,0,Irkutsk,52.3,104.3,,,eastern Siberia and the Far East: Khabarovsk (Z19) and Kamchatka (R0K) are 0 too
+BY,digit,1,Beijing,39.9,116.4,,,
+BY,digit,2,Changchun,43.9,125.3,,,
+BY,digit,3,Shijiazhuang,38.0,114.5,,,
+BY,digit,4,Shanghai,31.2,121.5,,,
+BY,digit,5,Fuzhou,26.1,119.3,,,
+BY,digit,6,Wuhan,30.59,114.31,,,"Henan, Hubei, Hunan"
+BY,digit,7,Guangzhou,23.1,113.3,,,
+BY,digit,8,Chengdu,30.7,104.1,,,
+BY,digit,9,Xi'an,34.27,108.95,,,"Gansu, Ningxia, Qinghai, Shaanxi"
+BY,digit,0,Urumqi,43.8,87.6,,,
+VK,digit,1,Canberra,-35.28,149.13,,,Capital Territory
+VK,digit,2,Sydney,-33.9,151.2,,,New South Wales
+VK,digit,3,Melbourne,-37.8,145.0,,,Victoria
+VK,digit,4,Brisbane,-27.5,153.0,,,Queensland
+VK,digit,5,Adelaide,-34.9,138.6,,,South Australia
+VK,digit,6,Perth,-31.9,115.9,,,Western Australia
+VK,digit,7,Hobart,-42.9,147.3,,,Tasmania
+VK,digit,8,Darwin,-12.5,130.8,,,Northern Territory
+PY,digit,1,Rio de Janeiro,-22.9,-43.2,,,
+PY,digit,2,Sao Paulo,-23.5,-46.6,,,
+PY,digit,3,Porto Alegre,-30.0,-51.2,,,
+PY,digit,4,Belo Horizonte,-19.9,-43.9,,,
+PY,digit,5,Curitiba,-25.4,-49.3,,,
+PY,digit,6,Salvador,-13.0,-38.5,,,
+PY,digit,7,Recife,-8.1,-34.9,,,
+PY,digit,8,Manaus,-3.1,-60.0,,,
+PY,digit,9,Cuiaba,-15.6,-56.1,,,
+CE,digit,1,Antofagasta,-23.7,-70.4,,,
+CE,digit,2,Valparaiso,-33.0,-71.6,,,
+CE,digit,3,Santiago,-33.5,-70.7,,,
+CE,digit,4,Talca,-35.4,-71.7,,,
+CE,digit,5,Concepcion,-36.8,-73.1,,,
+CE,digit,6,Temuco,-38.7,-72.6,,,
+CE,digit,7,Puerto Montt,-41.5,-72.9,,,
+CE,digit,8,Punta Arenas,-53.2,-70.9,,,
+YB,digit,0,Jakarta,-6.2,106.8,,,Jakarta
+YB,digit,1,Bandung,-6.91,107.61,,,West Java
+YB,digit,2,Semarang,-6.97,110.42,,,Central Java
+YB,digit,3,Surabaya,-7.25,112.75,,,East Java
+YB,digit,4,Palembang,-2.98,104.75,,,southern Sumatra
+YB,digit,5,Padang,-0.95,100.35,,,"western Sumatra, Riau"
+YB,digit,6,Medan,3.59,98.67,,,northern Sumatra
+YB,digit,7,Banjarmasin,-3.32,114.59,,,Kalimantan
+YB,digit,8,Makassar,-5.1,119.4,,,"Sulawesi, Moluccas"
+YB,digit,9,Denpasar,-8.65,115.22,,,"Bali, Nusa Tenggara, Papua"

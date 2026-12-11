@@ -720,7 +720,11 @@ class RbnParquetTest(unittest.TestCase):
             self.assertEqual((counts["stations"], counts["skimmers"]), ((2, 2), (5, 5)))
             target = folder / "places" / "2024-02.parquet"
             done = rbn.month_places(rbn.parquet_path(out, 2024, 2), target, folder / "assigned",
-                                    folder / "signal.parquet", folder / "grids.csv")
+                                    folder / "signal.parquet", folder / "grids.csv", who=folder / "who" / "2024-02.parquet")
+            self.assertEqual(rbn.place_stations(folder / "who", folder / "stations.csv"), 3)
+            # both Argentine stations passed the two tests; the Japanese one too, on 160 m
+            self.assertEqual((folder / "stations.csv").read_text().splitlines(),
+                             ["place,pfx,stations,with_signal", "C:LU,LU,1,1", "GF05,LU,1,1", "R:JA:Kagawa,JA,1,1"])
             self.assertEqual((done["read"], done["counted"]), (8, 8))        # the 20 m spots were never read
             rows = duckdb.sql(f"SELECT side, band, place, dest, year, month, utc_hour, spots, days, stations, skimmers "
                               f"FROM read_parquet('{target.as_posix()}') ORDER BY ALL").fetchall()
