@@ -9,11 +9,13 @@ from prngen.histogram import build_histogram, combine_histograms
 from prngen import batch
 from prngen import destinations
 from prngen import logs as contest_logs
+from prngen import observed as observations
 from prngen import rbn
+from prngen import sunspots
 from prngen.locator import locator_to_latlon
 from prngen.parse import Record, parse_method25, parse_method30, parse_voacap
 from prngen.records import read_records, write_records
-from prngen.prnfile import format_prn, parse_modes, parse_prn
+from prngen.prnfile import format_prn, parse_added, parse_modes, parse_prn
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SAMPLE_BANDS = {"49m": 6.1, "41m": 7.2, "31m": 9.7, "25m": 11.9, "22m": 13.7,
@@ -143,6 +145,108 @@ class CombineTest(unittest.TestCase):
         self.assertEqual(build_histogram(records, weight="rel")[1]["80m"]["modes"], 0.75)
 
 
+class RuleTest(unittest.TestCase):
+    """Hours the model does not open and the observations do (80 m)."""
+
+    @staticmethod
+    def rec(hour, angle, rel, snr, month=5, ssn=25.0, freq=3.6):
+        return Record(month, ssn, hour, freq, "2F2", angle, rel, snr)
+
+    def records(self):
+        rec = self.rec
+        return [rec(1, 4.0, 0.3, 12.0), rec(1, 9.0, 0.0, 11.0),                       # the model opens the hour
+                rec(9, 3.0, 0.0, -25.0), rec(9, 7.5, 0.0, -29.0), rec(9, 12.0, 0.0, -31.0),   # observed only
+                rec(9, 50.0, 0.0, -26.0),                                              # observed, above the rows
+                rec(24, 5.0, 0.0, -20.0),                                              # observed at 00 UTC
+                rec(10, 6.0, 0.0, -20.0),                                              # neither
+                rec(9, 8.0, 0.0, -25.0, ssn=150.0),                                    # not seen at that level
+                rec(9, 2.0, 0.0, -25.0, freq=7.1)]                                     # the rule is for 80 m only
+
+    def test_observed_hours_take_the_modes_near_the_best(self):
+        seen = {"80m": {(5, 9, 25), (5, 0, 25), (5, 1, 25)}}
+        hist, stats = build_histogram(self.records(), observed=seen, window=5.0)
+        s = stats["80m"]
+        # hour 1 as the model has it (one mode); hour 9: the best and the one 4 dB below, not the one 6 dB below;
+        # the mode at 50 degrees is within the window and outside the rows; hour 24 is 00 UTC
+        self.assertEqual((s["modes"], s["added"], s["open"]), (4, 3, 1))
+        self.assertEqual((s["hours_open"], s["hours_added"]), (1, 2))
+        self.assertEqual({a: v for a, v in hist["80m"].items() if v}, {3: 25.0, 4: 25.0, 5: 25.0, 7: 25.0})
+        self.assertEqual((stats["40m"]["modes"], stats["40m"]["added"]), (0, 0))
+        wide = build_histogram(self.records(), observed=seen, window=8.0)[1]["80m"]
+        self.assertEqual((wide["modes"], wide["added"]), (5, 4))
+
+    def test_without_observations_nothing_changes(self):
+        plain = build_histogram(self.records())
+        self.assertEqual(plain[1]["80m"]["modes"], 1)
+        again = build_histogram(self.records(), observed={"80m": set()})
+        self.assertEqual(plain[0], again[0])
+        self.assertEqual((again[1]["80m"]["added"], again[1]["80m"]["hours_open"], again[1]["80m"]["hours_added"]),
+                         (0, 1, 0))
+
+    def test_added_modes_count_one_each_under_rel_weighting(self):
+        s = build_histogram(self.records(), weight="rel", observed={"80m": {(5, 9, 25)}})[1]["80m"]
+        self.assertEqual((s["modes"], s["added"]), (2.3, 2))
+
+    def test_table_of_observed_hours(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "observed.csv"
+            path.write_text("origin,dest,month,utc_hour,ssn,days\nLU,JA,5,9,25,7\nLU,JA,5,9,50,2\nLU,EU,1,2,5,30\n"
+                            "DL,OC,3,17,75,4\n")
+            self.assertEqual(observations.hours_for("lu", "ja", path), {(5, 9, 25), (5, 9, 50)})
+            self.assertEqual(observations.hours_for("LU", "AF", path), set())
+            self.assertEqual(observations.origins(path), ["DL", "LU"])
+            path.write_text("origin,dest,month,utc_hour,ssn,days\nLU,JA,13,9,25,7\n")
+            with self.assertRaises(ValueError):
+                observations.load_observed(path)
+
+    def test_weigh_applies_the_rule_and_writes_the_added_row(self):
+        import contextlib, io, tempfile
+        from prngen.cli import main
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
+            folder = Path(folder)
+            write_records(folder / "r.csv.gz", self.records())
+            (folder / "observed.csv").write_text("origin,dest,month,utc_hour,ssn,days\nLU,JA,5,9,25,7\n")
+            common = ["weigh", str(folder / "r.csv.gz"), "--observed", str(folder / "observed.csv")]
+            main(common + ["--prn", str(folder / "a.PRN"), "--observed-origin", "LU", "--observed-dest", "JA"])
+            main(common + ["--prn", str(folder / "b.PRN"), "--observed-origin", "LU", "--observed-dest", "JA",
+                           "--window", "8"])
+            main(["weigh", str(folder / "r.csv.gz"), "--prn", str(folder / "c.PRN")])
+            main(["combine", str(folder / "a.PRN"), str(folder / "c.PRN"), "--prn", str(folder / "d.PRN")])
+            with self.assertRaises(SystemExit):
+                main(common + ["--prn", str(folder / "x.PRN"), "--observed-origin", "LU"])
+            texts = {n: (folder / f"{n}.PRN").read_text() for n in "abcd"}
+        self.assertEqual((parse_modes(texts["a"])["80m"], parse_added(texts["a"])["80m"]), (3, 2))
+        self.assertEqual((parse_modes(texts["b"])["80m"], parse_added(texts["b"])["80m"]), (4, 3))
+        self.assertIsNone(parse_added(texts["c"]))            # the row is written only when the rule was applied
+        self.assertEqual((parse_modes(texts["d"])["80m"], parse_added(texts["d"])["80m"]), (4, 2))
+        self.assertIn("observation adds 1", printed.getvalue())
+
+
+class SunspotsTest(unittest.TestCase):
+    def test_levels_from_the_daily_file(self):
+        import tempfile
+        def day(year, month, d, number):
+            return f"{year} {month:02d} {d:02d} 1 1.5 1 1 " + "0.3 " * 8 + "2 " * 8 + f"2 {number} 70.0 69.0 2\n"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "indices.txt"
+            lines = ["# comment\n", day(2006, 12, 31, 999)]                       # before the first year read
+            for n in range(24):                                                    # 2009 at 10, 2010 at 100
+                year, month = 2009 + n // 12, n % 12 + 1
+                lines += [day(year, month, 1, 10 if year == 2009 else 100), day(year, month, 2, -1)]
+            path.write_text("".join(lines))
+            means = sunspots.monthly_means(path)
+            self.assertEqual((len(means), means[(2009, 1)], means[(2010, 12)]), (24, 10.0, 100.0))
+            flat = sunspots.smoothed(means)
+            self.assertEqual((flat[(2009, 3)], flat[(2010, 10)]), (10.0, 100.0))
+            self.assertAlmostEqual(flat[(2009, 12)], (7 * 10 + 6 * 100) / 13)      # six months back, six ahead
+            levels = sunspots.month_levels(path, factor=0.7)
+            self.assertEqual((levels[(2009, 3)][2], levels[(2010, 10)][2]), (5, 75))   # 7 and 70 on the old scale
+            self.assertEqual(sunspots.month_levels(path, factor=1.0)[(2010, 10)][2], 100)
+        self.assertEqual([sunspots.nearest_level(v) for v in (0, 14.9, 15.1, 62, 63, 124, 126, 300)],
+                         [5, 5, 25, 50, 75, 100, 150, 150])
+
+
 class RecordsTest(unittest.TestCase):
     def test_round_trip(self):
         import tempfile
@@ -176,6 +280,14 @@ class PrnTest(unittest.TestCase):
         self.assertEqual(parse_modes(text), {"80m": 668, "40m": 123456})
         self.assertEqual(parse_modes(format_prn("t", hist, {"80m": 123456, "40m": 12.5})), {"80m": 123456, "40m": 12.5})
         self.assertIsNone(parse_modes(format_prn("t", hist)))
+
+    def test_added_row(self):
+        hist = {"80m": {1: 9.0, 2: 91.0}, "40m": {1: 50.0, 2: 50.0}}
+        text = format_prn("t", hist, {"80m": 668, "40m": 2519}, {"80m": 162, "40m": 0})
+        self.assertEqual(text.splitlines()[-2:], ["Modes   668   2519", "Added   162      0"])
+        self.assertEqual(parse_prn(text), ("t", hist))
+        self.assertEqual((parse_modes(text), parse_added(text)), ({"80m": 668, "40m": 2519}, {"80m": 162, "40m": 0}))
+        self.assertIsNone(parse_added(format_prn("t", hist, {"80m": 668, "40m": 2519})))
 
     def test_reads_format_example(self):
         text = ("Galapagos Islands to Europe (synthetic)\n"
@@ -437,6 +549,41 @@ class RbnParquetTest(unittest.TestCase):
             loose = duckdb.sql(f"SELECT calibrated, signal FROM read_parquet('{target.as_posix()}') "
                                f"WHERE de_pfx = 'ZS'").fetchall()
             self.assertEqual(loose, [(False, True)])
+
+
+    def test_observed_hours_by_sunspot_level_in_either_direction(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            openings, signal, target = folder / "o.parquet", folder / "s.parquet", folder / "observed.csv"
+            def row(dx, dx_cont, de, de_cont, year, month, hour, days):
+                return (f"SELECT '80m' AS band, '{dx}' AS dx_pfx, '{dx_cont}' AS dx_cont, '{de}' AS de_pfx, "
+                        f"'{de_cont}' AS de_cont, {year} AS year, {month} AS month, {hour} AS utc_hour, 9 AS spots, "
+                        f"{days} AS days, 2 AS stations, 2 AS skimmers")
+            duckdb.sql("COPY (" + " UNION ALL ".join([
+                row("LU", "SA", "JA", "AS", 2020, 5, 9, 3),      # heard in Japan in a quiet year
+                row("LU", "SA", "JA", "AS", 2023, 5, 9, 2),      # and in an active one
+                row("JA", "AS", "CX", "SA", 2023, 10, 10, 4),    # the other way round only
+                row("LU", "SA", "DL", "EU", 2020, 1, 15, 6),     # no signal: a wrong copy in the afternoon
+                row("LU", "SA", "DL", "EU", 2020, 1, 2, 8),
+                row("PY", "SA", "JA", "AS", 2020, 5, 9, 5),      # another origin
+            ]) + f") TO '{openings.as_posix()}' (FORMAT parquet)")
+            def mark(dx, de, de_cont, month, hour, yes):
+                return (f"SELECT '80m' AS band, '{dx}' AS dx_pfx, '{de}' AS de_pfx, '{de_cont}' AS de_cont, "
+                        f"{month} AS month, {hour} AS utc_hour, {yes} AS signal")
+            duckdb.sql("COPY (" + " UNION ALL ".join([
+                mark("LU", "JA", "AS", 5, 9, "true"), mark("JA", "CX", "SA", 10, 10, "true"),
+                mark("LU", "DL", "EU", 1, 15, "false"), mark("LU", "DL", "EU", 1, 2, "true"),
+                mark("PY", "JA", "AS", 5, 9, "true"),
+            ]) + f") TO '{signal.as_posix()}' (FORMAT parquet)")
+            levels = {(2020, 1): 5, (2020, 5): 5, (2023, 5): 100, (2023, 10): 100}
+            target.write_text("origin,dest,month,utc_hour,ssn,days\nDL,OC,3,17,75,4\nLU,JA,1,1,5,1\n")
+            rows = rbn.observed_table(openings, signal, levels, target, origin="lu", prefixes=["LU", "CX"])
+            self.assertEqual(rows, 4)
+            self.assertEqual(target.read_text().splitlines(),
+                             ["origin,dest,month,utc_hour,ssn,days", "DL,OC,3,17,75,4", "LU,EU,1,2,5,8",
+                              "LU,JA,5,9,5,3", "LU,JA,5,9,100,2", "LU,JA,10,10,100,4"])
+            self.assertEqual(observations.hours_for("LU", "JA", target), {(5, 9, 5), (5, 9, 100), (10, 10, 100)})
 
 
 class NodesTest(unittest.TestCase):

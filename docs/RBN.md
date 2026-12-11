@@ -14,6 +14,7 @@ the RBN community. Pending: write to them when there is something to show.
 | Query | `prngen rbn-sql "SELECT ... FROM rbn"` | 2,380,810,850 spots | 12 to 14 s for a full scan |
 | Summarise | `prngen rbn-openings` | Three tables, 2,317,315,795 counted spots: `out/rbn-openings.parquet` (43,321,464 rows, 115 MB), `out/rbn-openings-grid.parquet` (94,234,903 rows, 220 MB), `out/rbn-daily.parquet` (107,654,708 rows, 318 MB) | 76 min |
 | Signal | `prngen rbn-signal` | `out/rbn-signal.parquet`: 10,725,234 months and hours, by country of both ends | 16 s |
+| Observed hours | `prngen rbn-observed --origin LU --prefix LU CX` | `data/observed-80m.csv`: 2,424 rows, 38 kB, in the repository; `data/ssn-levels.csv` | under a second |
 | Skimmers | `prngen rbn-locate` | `out/skimmer-grids.csv`: locator of the skimmers behind 98 % of the spots | 10 min, with HamQTH |
 
 Both folders are under `out/`, which git ignores. Both steps resume if interrupted. The source keeps the data, so

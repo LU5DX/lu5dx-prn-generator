@@ -25,6 +25,7 @@ The table reflects the first runs of 2026-12-08 (see "What the first runs showed
 | Bins | marker n covers n.00 to n.99; angles below 1 degree are left out (as OH6BG does) | `histogram.py` |
 | Rows | 1 to 35 degrees, each band normalised to 100 % over those rows | `histogram.py` |
 | Months and SSN levels | all weighted the same | `histogram.py` |
+| 80 m, hours the model does not open | counted when the table of observed hours has them (`--observed-origin`): the modes within 5 dB of the best one of the hour (`--window`), one each. How many came in that way is the row `Added` of the file | `histogram.py`, `observed.py` |
 | Modes behind a band | written as the last row of the file (`Modes`): the modes counted in rows 1 to 35, the weight of the column when destinations are added (`prngen combine`) | `histogram.py`, `prnfile.py` |
 
 ## Open questions
@@ -170,8 +171,8 @@ tell. Those histograms should be marked as of lower confidence, and a ray tracer
 
 A trial outside the generator, to see what the rule does before building it in. Each year and month of the
 archive is given the sunspot level VOACAP was run with that is closest to its smoothed number (13-month mean of
-the daily numbers of the GFZ file, times 0.7 to go from the new scale to the old one: that factor is to be
-checked). An hour observed with signal, in either direction, is added at the levels at which it was seen. Months
+the daily numbers of the GFZ file, times 0.7 to go from the new scale to the old one: checked
+below). An hour observed with signal, in either direction, is added at the levels at which it was seen. Months
 of the archive per level: 59 at 5, 36 at 25, 50 at 50, 49 at 75, 21 at 100, none at 150; at 150 there is nothing
 to add.
 
@@ -210,3 +211,48 @@ the added hours:
   choice; the sensitivity is real and is stated here so that it is not mistaken for a result.
 - N6BV has no 80 m data towards Japan or Oceania; the rule gives both a column.
 
+### The rule in the generator (2026-12-10)
+
+What was a trial is now part of `generate` and `weigh`, for one origin and the four paths of the trial; the
+destinations of `data/destinations.csv` come next, together with how a square takes the observations of its
+surroundings.
+
+- `prngen rbn-observed --origin LU --prefix LU CX` runs where the archive is and writes `data/observed-80m.csv`:
+  origin, destination, month, UTC hour, sunspot level and on how many days. 2,424 rows, 38 kB, for the seven
+  regions of the first runs. Counts only. The regions are still defined by country (North America is the United
+  States and Canada; Japan is Japan, Korea and China; Oceania is Australia, New Zealand and Fiji; Europe is every
+  country with a skimmer there): provisional. It also writes `data/ssn-levels.csv`, the level given to each month.
+- `generate --observed-origin LU` (or `weigh --observed-origin LU --observed-dest EU` on saved records) applies
+  it. An hour counts as observed when there is signal in either direction. With several points per destination
+  the hour is open for the model when any point opens it, and the best mode is the best of all the points.
+- The window is 5 dB by default and a parameter (`--window`). The sensitivity in the table above stands.
+- The file gets a row `Added` under `Modes`: how many of the modes of the column come from hours open only by
+  observation. That is the mark of lower confidence: towards Japan it is the whole column (254 of 254), towards
+  Europe 695 of 1,697, towards North America 281 of 8,345, towards Oceania 156 of 1,131.
+- Nothing is added at level 150: no month of the archive reaches it, so there is nothing observed to add. At that
+  level the 80 m column is the model alone.
+
+It reproduces the trial: the same hours (427 + 223 towards Europe, 751 + 107 towards North America, 283 + 67
+towards Oceania, 0 + 162 towards Japan) and the same mean angles for windows of 5, 8 and 15 dB.
+
+### From the sunspot number of today to the scale VOACAP expects
+
+VOACAP wants the smoothed number on the old scale (version 1 of the international number). What is published
+since July 2015 is version 2, which dropped the 0.6 factor of Zurich and corrected a jump of about 18 % in 1947;
+for recent years that makes the old scale about 0.6 x 1.18 = 0.71 of the new one. Measured, where both exist:
+
+| | Months | Old / new |
+|---|---|---|
+| Monthly means, January 2009 to May 2015 | 77 | 0.688 (sums), 0.690 (least squares) |
+| By year | | 0.65 in 2009, 0.66 in 2010, 0.68 to 0.70 from 2011 to 2015 |
+| Official smoothed number of version 1 against the 13-month mean used here, to November 2014 | 70 | 0.689 |
+
+Version 1 from the archive of WDC-SILSO, Royal Observatory of Belgium, Brussels
+(https://sidc.be/SILSO/versionarchive); version 2 as in the daily file of GFZ Potsdam.
+
+- The factor in use is 0.7 (`--factor` of `rbn-observed`). With it, 67 of those 70 months get the level the old
+  smoothed number gives; between 0.66 and 0.70 it is 66 or 67; with 0.65, 63; with 0.75, 52.
+- What it moves: of the 215 months of the archive, 25 change level between 0.65 and 0.70 and 35 between 0.70 and
+  0.75, always by one step and mostly between 50 and 75. No factor in that range puts a month at 150.
+- Not measured: the years after May 2015, for which version 1 does not exist. The factor is carried over.
+- The last six months of the series are averaged over fewer than 13 months; their level is provisional.

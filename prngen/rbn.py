@@ -420,3 +420,77 @@ def signal_table(openings: Path, target: Path, factor: float = 4.0, min_spots: i
     con.close()
     part.replace(target)
     return counts
+
+
+# ---- The observed hours the generator reads ---------------------------------------------------------------------
+# Provisional regions: the countries whose skimmers (or stations) stand for each of the seven destination regions
+# of the first runs. Europe is every country with a skimmer in that continent. They are replaced when the
+# destinations of data/destinations.csv get their own.
+OBSERVED_REGIONS = {
+    "US": ("K", "VE"),
+    "JA": ("JA", "HL", "BY"),
+    "AS": ("VU", "HS", "AP", "S2", "4S", "9V", "9M2"),
+    "OC": ("VK", "ZL", "3D2"),
+    "AF": ("ZS", "V5", "C9", "Z2", "9J", "D2", "5Z"),
+    "SA": ("PY", "CE", "PJ2", "PJ4", "HK", "P4", "YV", "OA", "HC"),
+}
+EUROPE = "EU"
+
+
+def observed_table(openings: Path, signal: Path, levels: dict, target: Path, *, origin: str, prefixes,
+                   band: str = "80m") -> int:
+    """Write the observed hours of one origin (a set of country prefixes) towards each region. Returns the rows.
+
+    A month and hour is observed when the table of signal marks it in either direction: stations of the origin
+    heard by skimmers of the region, or stations of the region heard by skimmers of the origin. The sunspot
+    levels at which it was seen are those of the years in which the table of openings has it for that same pair
+    of countries. levels is {(year, month): level}.
+    """
+    import duckdb
+
+    con = duckdb.connect()
+    con.execute("CREATE TABLE lev(year INT, month INT, ssn INT)")
+    con.executemany("INSERT INTO lev VALUES (?, ?, ?)", [(y, m, level) for (y, m), level in levels.items()])
+    con.execute("CREATE TABLE origin(pfx VARCHAR)")
+    con.executemany("INSERT INTO origin VALUES (?)", [(p,) for p in prefixes])
+    con.execute("CREATE TABLE regions(dest VARCHAR, pfx VARCHAR)")
+    con.executemany("INSERT INTO regions VALUES (?, ?)",
+                    [(dest, pfx) for dest, group in OBSERVED_REGIONS.items() for pfx in group])
+    con.execute(f"CREATE VIEW o AS SELECT * FROM read_parquet('{Path(openings).as_posix()}')")
+    con.execute(f"CREATE VIEW sig AS SELECT * FROM read_parquet('{Path(signal).as_posix()}')")
+    con.execute(f"INSERT INTO regions SELECT DISTINCT '{EUROPE}', de_pfx FROM sig WHERE de_cont = 'EU'")
+    rows = con.execute("""
+        WITH pairs AS (
+            SELECT r.dest, s.dx_pfx, s.de_pfx, s.month, s.utc_hour
+            FROM sig s JOIN regions r ON r.pfx = s.de_pfx
+            WHERE s.band = ? AND s.signal AND s.dx_pfx IN (SELECT pfx FROM origin)
+            UNION
+            SELECT r.dest, s.dx_pfx, s.de_pfx, s.month, s.utc_hour
+            FROM sig s JOIN regions r ON r.pfx = s.dx_pfx
+            WHERE s.band = ? AND s.signal AND s.de_pfx IN (SELECT pfx FROM origin)
+        )
+        SELECT p.dest, p.month, p.utc_hour, l.ssn, sum(o.days) AS days
+        FROM pairs p
+        JOIN o ON o.band = ? AND o.dx_pfx = p.dx_pfx AND o.de_pfx = p.de_pfx
+              AND o.month = p.month AND o.utc_hour = p.utc_hour
+        JOIN lev l ON l.year = o.year AND l.month = o.month
+        GROUP BY ALL ORDER BY ALL""", [band, band, band]).fetchall()
+    con.close()
+    # Other origins already in the file are kept: one run of the command adds or replaces one origin.
+    target = Path(target)
+    kept = []
+    if target.is_file():
+        with target.open(newline="", encoding="utf-8") as handle:
+            kept = [line.rstrip("\r\n") for line in handle.readlines()[1:]
+                    if line.strip() and line.split(",")[0].strip().upper() != origin.upper()]
+    lines = kept + [f"{origin.upper()},{dest},{month},{hour},{ssn},{days}" for dest, month, hour, ssn, days in rows]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("w", newline="\n", encoding="utf-8") as handle:
+        handle.write("origin,dest,month,utc_hour,ssn,days\n")
+        handle.write("".join(line + "\n" for line in sorted(lines, key=_observed_order)))
+    return len(rows)
+
+
+def _observed_order(line: str):
+    cells = line.split(",")
+    return (cells[0], cells[1], *(int(c) for c in cells[2:5]))

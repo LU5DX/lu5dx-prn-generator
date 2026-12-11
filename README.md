@@ -42,7 +42,8 @@ la herramienta no puede distribuir. Este proyecto genera estadística propia.
   observado) y falla más allá de 13.000 km entre hemisferios: nunca abre de Buenos Aires a Japón, ni de Europa a
   Oceanía a la hora en que se escucha.
 - Regla para 80 m: un mes y hora cuenta como abierto si lo abre el modelo o si la RBN muestra señal. Las horas que
-  vienen solo de lo observado quedan marcadas como de menor confianza.
+  vienen solo de lo observado quedan marcadas como de menor confianza (fila `Added` de cada archivo). Ya está en
+  el generador para un origen y cuatro caminos; falta llevarla a los 146 destinos.
 - 160 m no lleva columna de ángulos: VOACAP no llega y nada observado dice con qué ángulo llegan las señales. Se
   puede dar cuándo abre la banda hacia cada destino.
 - La actividad geomagnética corta a la mitad o más los caminos de alta latitud en 80 m y no toca los de latitudes
@@ -75,6 +76,7 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 | `rbn-parquet` | Convierte esos archivos a un Parquet por mes (necesita `pip install duckdb`) |
 | `rbn-openings` | Descarta las copias erróneas de indicativos y resume los spots confirmados en tablas de aperturas observadas: por países, por locator del skimmer y por día |
 | `rbn-signal` | Marca los meses y horas de las aperturas que se despegan del fondo de copias erróneas |
+| `rbn-observed` | Escribe en `data/observed-80m.csv` las horas en que 80 m se observó abierta, por nivel de manchas: lo que lee el generador para la regla de 80 m (`generate --observed-origin`) |
 | `rbn-locate` | Locators de los skimmers de la RBN, de la lista de nodos de la RBN y de HamQTH |
 | `rbn-sql` | Corre una consulta SQL sobre los datos de la RBN: tabla `rbn` (todos los spots) y tablas `openings`, `openings_grid`, `daily` y `signal` (los resúmenes). Con `--file` lee la consulta de un archivo (`queries/`) |
 
@@ -126,7 +128,8 @@ which the tool cannot ship. This project generates its own.
   observed) and fails beyond 13,000 km between hemispheres: it never opens Buenos Aires to Japan, nor Europe to
   Oceania at the hour it is heard.
 - Rule for 80 m: a month and hour counts as open when the model opens it or when RBN shows signal. The hours that
-  come only from observation are marked as of lower confidence.
+  come only from observation are marked as of lower confidence (row `Added` of each file). It is in the generator
+  for one origin and four paths; the 146 destinations come next.
 - 160 m has no column of angles: VOACAP does not reach it and nothing observed says at what angle the signals
   arrive. What can be given is when the band opens towards each destination.
 - Geomagnetic activity cuts the high-latitude paths on 80 m by half or more and leaves those at middle and low
@@ -159,6 +162,7 @@ explains why the project exists and how it was first planned.
 | `rbn-parquet` | Converts those files to one Parquet file per month (needs `pip install duckdb`) |
 | `rbn-openings` | Drops wrongly copied callsigns and summarises the confirmed spots into tables of observed openings: by countries, by locator of the skimmer and by day |
 | `rbn-signal` | Marks the months and hours of the openings that stand clear of the background of wrong copies |
+| `rbn-observed` | Writes to `data/observed-80m.csv` the hours 80 m was observed open, by sunspot level: what the generator reads for the 80 m rule (`generate --observed-origin`) |
 | `rbn-locate` | Locators of the RBN skimmers, from the RBN node list and from HamQTH |
 | `rbn-sql` | Runs an SQL query on the RBN data: table `rbn` (every spot) and tables `openings`, `openings_grid`, `daily` and `signal` (the summaries). With `--file` it reads the query from a file (`queries/`) |
 

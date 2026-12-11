@@ -1,4 +1,5 @@
-"""Command line: prngen generate | generate-batch | parse | weigh | combine | compare | fom | logs | rbn-fetch | rbn-parquet | rbn-openings | rbn-signal | rbn-sql | rbn-locate."""
+"""Command line: prngen generate | generate-batch | parse | weigh | combine | compare | fom | logs | rbn-fetch |
+rbn-parquet | rbn-openings | rbn-signal | rbn-observed | rbn-sql | rbn-locate."""
 
 import argparse
 import csv
@@ -13,13 +14,15 @@ from .compare import compare
 from .fom import fom_rows
 from .deck import SystemParams, build_deck
 from .destinations import resolve
-from .histogram import WEIGHTS, build_histogram, combine_histograms, mean_angle
+from .histogram import WEIGHTS, WINDOW_DB, build_histogram, combine_histograms, mean_angle
 from . import batch
 from . import logs as contest_logs
+from . import observed as observations
 from . import rbn
+from . import sunspots
 from .locator import locator_to_latlon
 from .parse import parse_voacap
-from .prnfile import format_prn, parse_modes, parse_prn
+from .prnfile import format_prn, parse_added, parse_modes, parse_prn
 from .records import read_records, write_records
 from .runner import run_voacapl
 
@@ -42,6 +45,31 @@ def _summary(hist, stats):
 
 def _modes(stats):
     return {band: s["modes"] for band, s in stats.items()}
+
+
+def _added(stats):
+    return {band: s["added"] for band, s in stats.items()}
+
+
+def _observed(args, dest):
+    """What build_histogram needs to apply the rule for hours open only by observation, or nothing."""
+    if not args.observed_origin:
+        return {}
+    try:
+        hours = observations.hours_for(args.observed_origin, dest, args.observed)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    return {"observed": {observations.BAND: hours}, "window": args.window}
+
+
+def _rule_summary(stats, kwargs):
+    if not kwargs:
+        return
+    band = observations.BAND
+    s = stats[band]
+    print(f"{band} rule, window {kwargs['window']:g} dB: {len(kwargs['observed'][band])} months, hours and levels "
+          f"observed; the model opens {s['hours_open']}, observation adds {s['hours_added']}; "
+          f"{s['added']:g} of the {s['modes']:g} modes come from the added hours")
 
 
 def _destinations(args):
@@ -77,7 +105,8 @@ def cmd_generate(args):
                 elapsed += seconds
             if args.deck_only:
                 continue
-            hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel)
+            rule = _observed(args, code)
+            hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel, **rule)
             title = (f"{args.name} to {batch.prn_label(dest)} ({len(points)} point{'s' if len(points) > 1 else ''}) - "
                      f"VOACAP method {args.method}, weight={args.weight}, SNR {snr:g} dB/Hz, "
                      f"noise -{noise:g} dBW/Hz, lu5dx-prn-generator {__version__}")
@@ -85,9 +114,10 @@ def cmd_generate(args):
             write_records(outdir / f"{stem}.records.csv.gz",
                           [r for r in records if round(r.freq, 1) in wanted])
             path = outdir / f"{stem}.PRN"
-            path.write_text(format_prn(title, hist, _modes(stats)), newline="")
+            path.write_text(format_prn(title, hist, _modes(stats), _added(stats) if rule else None), newline="")
             print(f"\n{path}  ({len(points)} point{'s' if len(points) > 1 else ''}, {elapsed:.1f} s of VOACAP)")
             _summary(hist, stats)
+            _rule_summary(stats, rule)
 
 
 def cmd_parse(args):
@@ -105,13 +135,17 @@ def cmd_parse(args):
 def cmd_weigh(args):
     weights = {float(k): float(v) for k, v in (item.split("=", 1) for item in args.ssn_weights or [])}
     records = read_records(args.records)
-    hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel, ssn_weights=weights)
+    if args.observed_origin and not args.observed_dest:
+        sys.exit("--observed-origin needs --observed-dest: the records do not say where they go")
+    rule = _observed(args, args.observed_dest)
+    hist, stats = build_histogram(records, weight=args.weight, min_rel=args.min_rel, ssn_weights=weights, **rule)
     _summary(hist, stats)
+    _rule_summary(stats, rule)
     path = Path(args.prn)
     path.parent.mkdir(parents=True, exist_ok=True)
     note = " ".join(f"{k:g}={v:g}" for k, v in sorted(weights.items())) or "equal"
-    path.write_text(format_prn(f"{args.title} - weight={args.weight}, SSN weights {note}", hist, _modes(stats)),
-                    newline="")
+    path.write_text(format_prn(f"{args.title} - weight={args.weight}, SSN weights {note}", hist, _modes(stats),
+                               _added(stats) if rule else None), newline="")
     print(f"wrote {path}")
 
 
@@ -123,7 +157,7 @@ def cmd_combine(args):
     paths = [Path(p) for p in dict.fromkeys(paths)]
     if not paths:
         sys.exit("no file matches")
-    parts, names = [], []
+    parts, names, extra = [], [], []
     for path in paths:
         text = path.read_text(errors="replace")
         modes = parse_modes(text)
@@ -131,6 +165,7 @@ def cmd_combine(args):
             sys.exit(f"{path} has no Modes row: it was written before the number of modes was kept, generate it again")
         parts.append((parse_prn(text)[1], modes))
         names.append(path.stem)
+        extra.append(parse_added(text))
     hist, modes = combine_histograms(parts)
     print(f"{'band':>5} {'modes':>8} {'mean':>6}   modes per file")
     for band, column in hist.items():
@@ -139,7 +174,10 @@ def cmd_combine(args):
     title = args.title or f"Sum of {len(paths)} destinations, weighted by modes: {' '.join(names)}"
     out = Path(args.prn)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(format_prn(title, hist, modes), newline="")
+    added = None
+    if any(extra):  # modes from hours open only by observation: they add up like the rest
+        added = {band: sum((e or {}).get(band, 0) for e in extra) for band in hist}
+    out.write_text(format_prn(title, hist, modes, added), newline="")
     print(f"wrote {out}")
 
 
@@ -401,6 +439,41 @@ def cmd_rbn_signal(args):
           f"measured; {time.perf_counter() - started:.0f} s")
 
 
+def cmd_rbn_observed(args):
+    try:
+        import duckdb  # noqa: F401
+    except ImportError:
+        sys.exit("this step needs DuckDB: python -m pip install duckdb")
+    for path, hint in ((args.openings, "rbn-openings"), (args.signal, "rbn-signal")):
+        if not Path(path).is_file():
+            sys.exit(f"no {path}: run {hint} first")
+    if not Path(args.indices).is_file():
+        sys.exit(f"no {args.indices}: download Kp_ap_Ap_SN_F107_since_1932.txt from https://kp.gfz.de/en/data")
+    started = time.perf_counter()
+    levels = sunspots.month_levels(args.indices, args.factor)
+    archive = {key: value for key, value in levels.items() if key >= (rbn.FIRST_DAY.year, rbn.FIRST_DAY.month)}
+    out_levels = Path(args.levels)
+    out_levels.parent.mkdir(parents=True, exist_ok=True)
+    with out_levels.open("w", newline="\n", encoding="utf-8") as handle:
+        handle.write("year,month,smoothed,old_scale,level\n")
+        for (year, month), (new, old, level) in sorted(archive.items()):
+            handle.write(f"{year},{month},{new:.1f},{old:.1f},{level}\n")
+    rows = rbn.observed_table(Path(args.openings), Path(args.signal),
+                              {key: value[2] for key, value in archive.items()}, Path(args.out),
+                              origin=args.origin, prefixes=[p.upper() for p in args.prefix])
+    per_level = {}
+    for _, _, level in archive.values():
+        per_level[level] = per_level.get(level, 0) + 1
+    print(f"{out_levels}: {len(archive)} months; per level " +
+          ", ".join(f"{level}: {per_level.get(level, 0)}" for level in sunspots.SSNS) + f" (factor {args.factor:g})")
+    print(f"{args.out}: {rows:,d} rows for origin {args.origin.upper()} ({' '.join(args.prefix)}), "
+          f"{Path(args.out).stat().st_size:,d} bytes in all; {time.perf_counter() - started:.0f} s")
+    table = observations.load_observed(args.out)
+    for (origin, dest), hours in sorted(table.items()):
+        if origin == args.origin.upper():
+            print(f"  {dest}: {len(hours)} months, hours and levels; {len({h[:2] for h in hours})} months and hours")
+
+
 def nodes_manual():
     from . import nodes
     return nodes.MANUAL
@@ -522,6 +595,14 @@ def main(argv=None):
         p.add_argument("--weight", choices=WEIGHTS, default="count")
         p.add_argument("--min-rel", type=float, default=0.0, help="count only cells with REL above this (0 to 1)")
 
+    def rule(p):
+        p.add_argument("--observed-origin", metavar="ORIGIN",
+                       help="apply the 80 m rule: count the hours observed open from this origin of the table of "
+                            "observed hours (for example LU) where the model does not open them")
+        p.add_argument("--observed", metavar="CSV", help="table of observed hours (default: data/observed-80m.csv)")
+        p.add_argument("--window", type=float, default=WINDOW_DB,
+                       help="in those hours, count the modes within this many dB of the best one (default %(default)g)")
+
     g = sub.add_parser("generate", help="run VOACAP for one origin and write one .PRN per destination")
     g.add_argument("--name", required=True, help="origin name, used in file names (for example LU)")
     g.add_argument("--locator", help="Maidenhead locator of the origin, 4 or 6 characters")
@@ -547,6 +628,7 @@ def main(argv=None):
                    help="use several points per destination where defined: the seven regions (bands.REGION_POINTS)")
     g.add_argument("--deck-only", action="store_true", help="write the VOACAP input decks and stop")
     weighting(g)
+    rule(g)
     g.set_defaults(func=cmd_generate)
 
     p = sub.add_parser("parse", help="build the histogram from an existing VOACAP output (Method 25 or 20/21/22/30)")
@@ -563,7 +645,9 @@ def main(argv=None):
     w.add_argument("--ssn-weights", nargs="+", metavar="SSN=FACTOR",
                    help="weight per sunspot level, for example 5=2 25=2 150=0.5; levels not named keep 1, 0 drops one")
     w.add_argument("--title", default="VOACAP elevation-angle statistics")
+    w.add_argument("--observed-dest", metavar="DEST", help="destination of the records, as the table of observed hours names it")
     weighting(w)
+    rule(w)
     w.set_defaults(func=cmd_weigh)
 
     m = sub.add_parser("combine", help="add the .PRN files of several destinations into one, weighted by their modes")
@@ -648,6 +732,19 @@ def main(argv=None):
     rg.add_argument("--factor", type=float, default=4.0, help="times the background the spots must exceed")
     rg.add_argument("--min-spots", type=int, default=2, help="spots a month and hour needs to count at all")
     rg.set_defaults(func=cmd_rbn_signal)
+
+    rb = sub.add_parser("rbn-observed", help="write the hours observed open on 80 m, by sunspot level, for the generator")
+    rb.add_argument("--origin", required=True, help="name of the origin in the table, for example LU")
+    rb.add_argument("--prefix", nargs="+", required=True, help="country prefixes that make the origin, as RBN gives them (LU CX)")
+    rb.add_argument("--openings", default="out/rbn-openings.parquet")
+    rb.add_argument("--signal", default="out/rbn-signal.parquet")
+    rb.add_argument("--indices", default="out/Kp_ap_Ap_SN_F107_since_1932.txt", help="daily indices of GFZ Potsdam")
+    rb.add_argument("--factor", type=float, default=sunspots.FACTOR,
+                    help="from the sunspot number as published today to the old scale VOACAP expects (default %(default)g)")
+    rb.add_argument("--out", default=str(observations.OBSERVED_FILE), help="other origins already in it are kept")
+    rb.add_argument("--levels", default=str(observations.OBSERVED_FILE.with_name("ssn-levels.csv")),
+                    help="the sunspot level given to each month of the archive")
+    rb.set_defaults(func=cmd_rbn_observed)
 
     rl = sub.add_parser("rbn-locate", help="locators of the RBN skimmers, from the RBN node list and HamQTH")
     rl.add_argument("--skimmers", default="out/skimmers.csv", help="de, spots: the skimmers of the archive")

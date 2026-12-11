@@ -25,8 +25,11 @@ in GitHub Actions.
 - The generator reads that list and writes, with each file, how many modes are behind each band, so that
   destinations can be added into one (see "Destinations"). No full run with it yet: the zones that stand on one
   point come first.
-- Next: the rule for 80 m inside the generator; how a square with no observations of its own takes them from its
-  surroundings; and the table of hours for 160 m.
+- The rule for 80 m is in the generator for one origin and the four paths of the trial, and reproduces it
+  ([WEIGHTING.md](WEIGHTING.md)): a table of observed hours in `data/`, written from the archive, and a row
+  `Added` in each file for the modes that come from hours open only by observation.
+- Next: the observed hours for the destinations of the list and for a square with no observations of its own,
+  which are one problem; and the table of hours for 160 m.
 
 ## Decisions taken
 
@@ -268,8 +271,12 @@ Still to do:
      data nearly all have one end at 34 to 41 S, so distance and latitude cannot be told apart with this archive.
    - The rule, as it stands (2026-12-10): on 80 m a month and hour counts as open when the model opens it or when
      the archive shows signal (`prngen rbn-signal`: spots standing clear of the background of wrong copies, each
-     direction judged on its own). No switch by distance, no sun threshold. Still to decide: how the months and
-     hours that come only from observation enter by sunspot level, and their angles.
+     direction judged on its own). No switch by distance, no sun threshold. An observed hour enters at the
+     sunspot levels at which it was seen, with the modes within 5 dB of the best one of the hour.
+   - In the generator since 2026-12-10 (`rbn-observed`, `--observed-origin`), for the River Plate towards the
+     seven regions of the first runs. To do: the same table keyed by the destinations of
+     `data/destinations.csv`, with each destination given its skimmers by zone or by locator, and by origins
+     other than a country.
    - To check later: how much the wrong copies weigh in the RBN data of 40 m to 10 m. The validation of the
      model's criterion on those bands used contest QSOs, not RBN, and stands.
 4. Check the torch-beam effect in the RBN archive (skimmers a few hundred kilometres apart, 10 m and 15 m, years
