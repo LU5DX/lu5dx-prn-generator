@@ -14,6 +14,24 @@ one zip per square; not published yet.
 
 **El método, de punta a punta / the method, end to end:** [docs/METHOD.md](docs/METHOD.md).
 
+## Bajar los archivos / Getting the files
+
+En la página de [releases](https://github.com/LU5DX/lu5dx-prn-generator/releases) / on the
+[releases](https://github.com/LU5DX/lu5dx-prn-generator/releases) page:
+
+- **Un archivo por campo / one archive per field** (`GF.zip`, `JO.zip`, ...; 0,1 a 14 MB). El campo son las dos
+  primeras letras del locator / the field is the first two letters of the locator. Adentro hay una carpeta por
+  rectángulo de cuatro caracteres con sus 146 archivos `<origen>-<destino>.PRN` y un `README.txt` / inside, one
+  folder per 4-character square with its 146 `<origin>-<destination>.PRN` files and a `README.txt`.
+- **Todo junto / everything**: `lu5dx-prn-all.zip`, 1,3 GB, con los 199 archivos de campo / with the 199 field
+  archives.
+
+Para GF05: bajar `GF.zip`, descomprimir, abrir la carpeta `GF05` y cargar en el Terrain Analyzer los destinos que
+interesen, por ejemplo `GF05-Z14.PRN` (Europa occidental) / for GF05: download `GF.zip`, unpack it, open the
+folder `GF05` and load the destinations wanted into the Terrain Analyzer, for instance `GF05-Z14.PRN` (Western
+Europe). La lista de destinos está en / the list of destinations is in
+[data/destinations.csv](data/destinations.csv).
+
 ---
 
 ## Español
@@ -84,6 +102,7 @@ El método está en [docs/METHOD.md](docs/METHOD.md). El registro de cómo se ll
 | `rbn-observed` | Escribe en `data/observed-80m.csv` las horas en que 80 m se observó abierta, por nivel de manchas: lo que lee el generador para la regla de 80 m (`generate --observed-origin`) |
 | `rbn-places` | Resume los spots confirmados de 80 m y 160 m por lugar (de la estación o del skimmer) y destino |
 | `rbn-observed-places` | Escribe las horas observadas por lugar, destino, mes y nivel de manchas, un archivo comprimido por banda y mes |
+| `pack-release` | Arma lo que se publica a partir de los zips por rectángulo: un archivo por campo, con una carpeta por rectángulo, y uno con todo |
 | `pack` | Reagrupa los archivos de resultado de una corrida por rectángulos en un zip por rectángulo de origen, con todos sus destinos |
 | `zone-points` | Ubica hasta cuatro puntos con peso en cada zona que es un solo destino, según dónde están sus estaciones (`data/zone-points.csv`); los países se ubican con cty.dat (country-files.com) |
 | `observed-check` | Prueba la regla de 80 m por lugar sobre registros ya guardados, para varios radios y mínimos de días, y cuenta cuántos rectángulos del mundo tienen observaciones cerca |
@@ -179,6 +198,7 @@ explains why the project exists and how it was first planned.
 | `rbn-observed` | Writes to `data/observed-80m.csv` the hours 80 m was observed open, by sunspot level: what the generator reads for the 80 m rule (`generate --observed-origin`) |
 | `rbn-places` | Summarises the confirmed spots of 80 m and 160 m by place (of the station or of the skimmer) and destination |
 | `rbn-observed-places` | Writes the observed hours by place, destination, month and sunspot level, one packed file per band and month |
+| `pack-release` | Builds what is handed out from the zips by square: one archive per field, with a folder per square, and one with everything |
 | `pack` | Regroups the result files of a run by square into one zip per square of origin, with all its destinations |
 | `zone-points` | Places up to four weighed points in each zone that is one destination, by where its stations are (`data/zone-points.csv`); countries are placed with cty.dat (country-files.com) |
 | `observed-check` | Tries the 80 m rule by place on records already saved, for several radii and minimums of days, and counts how many squares of the world have observations nearby |

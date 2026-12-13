@@ -105,3 +105,66 @@ def pack(source, target, expect: int | None = None, progress=None) -> dict:
         if progress:
             progress(n, len(archives), archive.name, done["squares"])
     return done
+
+
+# ---- What is handed out: one archive per field, and one with everything ------------------------------------------
+
+ALL = "lu5dx-prn-all.zip"
+
+_FIELD_TEXT = """Elevation-angle statistics from the squares of field {field}
+==========================================================
+
+One folder for each 4-character Maidenhead square of the field that has land ({count}). A folder holds
+the files from that square towards every destination, <SQUARE>-<DESTINATION>.PRN, and a README.txt that says how
+to read them. Find the square of the station, take its folder and load the files of the destinations wanted.
+
+Method and limits: https://github.com/LU5DX/lu5dx-prn-generator/blob/main/docs/METHOD.md
+"""
+
+
+def release(zips, target, progress=None) -> dict:
+    """From the zips by square (<zips>/<field>/<square>.zip), write what is handed out.
+
+    <target>/<field>.zip holds one folder per square with its files, to be unpacked once; <target>/ALL holds those
+    archives, stored as they are, for whoever wants everything. Returns the counts. The same input always gives
+    the same archives.
+    """
+    zips, target = Path(zips), Path(target)
+    fields = sorted(path for path in zips.iterdir() if path.is_dir() and any(path.glob("*.zip")))
+    if not fields:
+        raise OSError(f"no zips by square under {zips}: prngen pack writes them")
+    target.mkdir(parents=True, exist_ok=True)
+    done = {"fields": 0, "squares": 0, "files": 0, "bytes": 0}
+    written = []
+    for n, folder in enumerate(fields, 1):
+        squares = sorted(folder.glob("*.zip"))
+        stamp = (1980, 1, 1, 0, 0, 0)
+        part = target / f"{folder.name}.part"
+        with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as packed:
+            entries = []
+            for square in squares:
+                with zipfile.ZipFile(square) as source:
+                    for info in source.infolist():
+                        entries.append((f"{square.stem}/{info.filename}", info.date_time, source.read(info)))
+            stamp = max(date for _, date, _ in entries)
+            text = _FIELD_TEXT.format(field=folder.name, count=len(squares))
+            packed.writestr(zipfile.ZipInfo(README, date_time=stamp), text.replace("\n", "\r\n"), zipfile.ZIP_DEFLATED)
+            for name, date, data in entries:
+                packed.writestr(zipfile.ZipInfo(name, date_time=date), data, zipfile.ZIP_DEFLATED)
+        path = target / f"{folder.name}.zip"
+        part.replace(path)
+        written.append((path, stamp))
+        done["fields"] += 1
+        done["squares"] += len(squares)
+        done["files"] += len(entries) - len(squares)
+        done["bytes"] += path.stat().st_size
+        if progress:
+            progress(n, len(fields), folder.name, done["squares"])
+    part = target / "all.part"
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED, allowZip64=True) as packed:
+        for path, stamp in written:
+            packed.write(path, path.name)
+    (target / ALL).unlink(missing_ok=True)
+    part.replace(target / ALL)
+    done["all"] = (target / ALL).stat().st_size
+    return done

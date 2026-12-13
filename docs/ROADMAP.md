@@ -187,7 +187,11 @@ rule with the table of the repository, rows to 90 degrees, the zones on their se
   the same square took half as long again as on another run. 48 squares per job leave more than twice the time.
 - `prngen pack` regroups the result files into one zip per square of origin (`out/zips/<field>/<square>.zip`:
   the 146 files and a short text saying what they are). 9,631 zips, 1.2 GB, 135 kB each; not in the repository.
-- Not done: where the zips are published, and reading them from the Terrain Analyzer.
+- Published as a release of this repository, to be downloaded by hand: `prngen pack-release` writes one archive
+  per field (199, with a folder per square; 0.1 to 14 MB each) and one with everything (1.3 GB). In a release
+  and not in the tree because the files would add 1.2 GB to every clone, and again each time they are made anew;
+  by field because a release takes 1,000 files at most.
+- Not done: reading them from the Terrain Analyzer without the user downloading anything.
 
 ## Destinations (decided 2026-12-10)
 
@@ -369,8 +373,8 @@ Still to do:
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
 5. The destinations: decided, and in the generator since 2026-12-10, with the number of modes kept with each
    band (see above). Several points for the zones that stood on one: done 2026-12-11.
-6. Every 4-character square with land: computed 2026-12-12 and packed, one zip per square of origin. To do:
-   publication, loading by locator in the Terrain Analyzer, and rows above 35 degrees there.
+6. Every 4-character square with land: computed 2026-12-12, packed and published as a release. To do: loading
+   by locator in the Terrain Analyzer, and rows above 35 degrees there.
 
 ## Observed data: which source for what
 

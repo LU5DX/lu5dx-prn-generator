@@ -540,6 +540,23 @@ def cmd_pack(args):
         sys.exit(1)
 
 
+def cmd_pack_release(args):
+    from . import pack as packing
+
+    def progress(done, total, name, squares):
+        if done % 20 == 0 or done == total:
+            print(f"{done:4d}/{total}  field {name}  {squares:,d} squares so far", flush=True)
+
+    started = time.perf_counter()
+    try:
+        done = packing.release(args.zips, args.out, progress)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    print(f"{args.out}: {done['fields']} archives by field with {done['squares']:,d} squares and {done['files']:,d} "
+          f"files, {done['bytes'] / 1e6:.0f} MB; {packing.ALL}, {done['all'] / 1e6:.0f} MB; "
+          f"{time.perf_counter() - started:.0f} s")
+
+
 def cmd_zone_points(args):
     for path, hint in ((args.stations, "prngen rbn-places writes it"), (args.places, "the table of station places"),
                        (args.cty, "https://www.country-files.com/cty/cty.dat")):
@@ -1052,6 +1069,11 @@ def main(argv=None):
     pk.add_argument("--out", default="out/zips", help="the zips go to <out>/<field>/<square>.zip")
     pk.add_argument("--any-count", action="store_true", help="do not ask every square for one file per destination of the list")
     pk.set_defaults(func=cmd_pack)
+
+    pr = sub.add_parser("pack-release", help="what is handed out: one archive per field, and one with everything")
+    pr.add_argument("--zips", default="out/zips", help="the zips by square, from pack")
+    pr.add_argument("--out", default="out/release")
+    pr.set_defaults(func=cmd_pack_release)
 
     zp = sub.add_parser("zone-points", help="place up to four weighed points in each zone that is one destination")
     zp.add_argument("--stations", default="out/rbn-place-stations.csv", help="from rbn-places")

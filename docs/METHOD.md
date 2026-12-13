@@ -6,7 +6,8 @@ arrived at, with every measurement: [WEIGHTING.md](WEIGHTING.md) (the model and 
 [ROADMAP.md](ROADMAP.md) (decisions, in the order they were taken). Each section here points to where its
 numbers come from.
 
-Files described: those of the run of 2026-12-12, 9,631 squares of origin towards 146 destinations.
+Files described: those of the run of 2026-12-12, 9,631 squares of origin towards 146 destinations, published on
+the [releases](https://github.com/LU5DX/lu5dx-prn-generator/releases) page of the repository.
 
 ## 1. What this is and what it is for
 
@@ -448,6 +449,7 @@ Network archive also need DuckDB and some 45 GB of disk.
 | The observed hours | `prngen rbn-fetch`, `rbn-parquet`, `rbn-openings`, `rbn-signal`, `rbn-places`, `rbn-observed-places` | `data/observed/` |
 | The points of the zones | `prngen zone-points` | `data/zone-points.csv` |
 | One zip per square | `prngen pack` | `<field>/<square>.zip` |
+| What is published | `prngen pack-release` | One archive per field, with a folder per square, and one with everything |
 
 The tables the generator reads are in `data/`: the destinations, the points of the zones, the observed hours
 of 80 m by place, the sunspot level of each month, the zone of each country prefix and the rules by callsign.

@@ -943,6 +943,22 @@ class DestinationsTest(unittest.TestCase):
             first = (folder / "zips" / "GF" / "GF05.zip").read_bytes()
             packing.pack(folder / "full", folder / "zips")
             self.assertEqual((folder / "zips" / "GF" / "GF05.zip").read_bytes(), first)   # the same every time
+            done = packing.release(folder / "zips", folder / "release")
+            self.assertEqual((done["fields"], done["squares"], done["files"]), (3, 3, 5))
+            self.assertEqual(sorted(p.name for p in (folder / "release").iterdir()),
+                             ["GF.zip", "IO.zip", "JO.zip", "lu5dx-prn-all.zip"])
+            with zipfile.ZipFile(folder / "release" / "GF.zip") as packed:
+                self.assertEqual(packed.namelist(), ["README.txt", "GF05/README.txt", "GF05/GF05-US_AL.PRN", "GF05/GF05-Z14.PRN"])
+                self.assertIn("that has land (1).", packed.read("README.txt").decode())
+                self.assertEqual(packed.read("GF05/GF05-Z14.PRN"), b"GF05-Z14.PRN to somewhere\r\nElev 80m\r\n")
+            with zipfile.ZipFile(folder / "release" / "lu5dx-prn-all.zip") as packed:
+                self.assertEqual(packed.namelist(), ["GF.zip", "IO.zip", "JO.zip"])
+                self.assertEqual(packed.read("GF.zip"), (folder / "release" / "GF.zip").read_bytes())
+            first = (folder / "release" / "GF.zip").read_bytes()
+            packing.release(folder / "zips", folder / "release")
+            self.assertEqual((folder / "release" / "GF.zip").read_bytes(), first)
+            with self.assertRaises(OSError):
+                packing.release(folder / "nothing", folder / "release")
             with self.assertRaises(OSError):
                 packing.pack(folder / "nothing", folder / "zips")
 
