@@ -69,7 +69,8 @@ in GitHub Actions.
 - Several points per destination region (`--spread`). The seven regions of `prngen/bands.py` are what the runs
   so far used and stay available by code, for the comparison with N6BV's files; the destinations generated now
   are those of `data/destinations.csv` (see "Destinations").
-- N6BV's files are a sanity check, not the truth. On the low bands they have holes that real QSOs contradict.
+- N6BV's files are the comparison for the angles, not a measurement of them. On the low bands they have no data
+  on some paths where real QSOs are logged.
 - Real openings decide when a band is open where the model fails. Only counts are stored, never callsigns or logs.
 - Open project, open data. Nothing is published until the method is settled.
 
@@ -165,6 +166,28 @@ The empty 80 m columns are long paths, mostly towards Oceania, Japan, South Amer
 known failure of the model, where real openings exist. The result is kept as GitHub artifacts (90 days) and on
 disk under `out/world`; it is not published. It is version 0: to be regenerated once the low-band rule exists,
 and it still lacks the small-island DXCC entities and Antarctica.
+
+### Every square with land (2026-12-12)
+
+The run of every origin, in GitHub Actions (`batch.yml` with `chunks: 200`, `full: yes`, SNR 10 dB/Hz, the 80 m
+rule with the table of the repository, rows to 90 degrees, the zones on their several points).
+
+| | |
+|---|---|
+| Squares | 9,631, each towards the 146 destinations: 1,406,126 files |
+| Points computed | 2,137,742, none failed; 340 left out for being within 100 km of the origin |
+| Squares with observations within 500 km | 6,103 (63 %); the rest keep the model alone |
+| Time | 370 hours of runner in 200 jobs of 48 or 49 squares; 124 s per square (median), 2 h 33 min the longest job |
+| Result files | 200 (`prn-batch-<n>.tar.gz`), 740 MB; kept by GitHub for 90 days |
+
+- A job gets squares from all over the world, not a block of them, so a job that fails leaves a scattered gap.
+  One did, before computing anything (a package list of the runner image that would not download), and was
+  run again on its own (`gh run rerun <id> --failed`).
+- The speed depends on the machine a job lands on: a trial of 100 squares in one job took 188 s per square, and
+  the same square took half as long again as on another run. 48 squares per job leave more than twice the time.
+- `prngen pack` regroups the result files into one zip per square of origin (`out/zips/<field>/<square>.zip`:
+  the 146 files and a short text saying what they are). 9,631 zips, 1.2 GB, 135 kB each; not in the repository.
+- Not done: where the zips are published, and reading them from the Terrain Analyzer.
 
 ## Destinations (decided 2026-12-10)
 
@@ -346,8 +369,8 @@ Still to do:
    of low activity), to see whether the model reproduces it or the observed data has to supply it.
 5. The destinations: decided, and in the generator since 2026-12-10, with the number of modes kept with each
    band (see above). Several points for the zones that stood on one: done 2026-12-11.
-6. Then, and only then: every 4-character square with land, the compact file format,
-   publication, and loading by locator in the Terrain Analyzer.
+6. Every 4-character square with land: computed 2026-12-12 and packed, one zip per square of origin. To do:
+   publication, loading by locator in the Terrain Analyzer, and rows above 35 degrees there.
 
 ## Observed data: which source for what
 
@@ -411,6 +434,12 @@ how a square with no observations of its own takes them from its surroundings.
   Each wrongly copied callsign counts as one more station, so where stations are counted (the weights of the
   points of zones 31, 34, 36 and 37) those countries weigh too much. Not looked into: the likely cure is to ask
   that a station be heard in more than one month, which would also drop real one-day operations.
+  The files of 2026-12-12 were computed with those weights. Leaving the four countries out, zone 31 would stand
+  on Hawaii 65 %, western Kiribati and Nauru 21 %, eastern Kiribati 14 % (today Hawaii 45 %, Tuvalu 42 %); zone
+  34 on Egypt 83 % and Libya 17 % (today Sudan 46 %, Egypt 45 %); zone 36 on Congo, Cameroon and Gabon 56 %,
+  Angola and Zambia 34 %, Sao Tome 10 %; zone 37 on Ethiopia and Djibouti 50 %, Mozambique 22 %, Tanzania 17 %,
+  Kenya and Uganda 11 %. The other 30 zones would not change. Redoing those four destinations for every square
+  is about 6 % of a full run (`dest: Z31 Z34 Z36 Z37`).
 
 - `prngen fom`'s "best height" column jumps between two humps of nearly equal value; ignore it.
 - The sunspot level per year in the crossing is a rough approximation.

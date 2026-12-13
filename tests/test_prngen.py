@@ -903,6 +903,49 @@ class DestinationsTest(unittest.TestCase):
             self.assertIn(row["kind"], ("zone", "state", "region"))
 
 
+    def test_one_zip_per_square_of_origin(self):
+        import io, tarfile, tempfile, zipfile
+        from prngen import pack as packing
+
+        def result_file(path, names):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tarfile.open(path, "w:gz") as tar:
+                for name in names:
+                    data = f"{name} to somewhere\r\nElev 80m\r\n".encode()
+                    info = tarfile.TarInfo(f"batch/{name[:2]}/{name}")
+                    info.size, info.mtime = len(data), 1797000000
+                    tar.addfile(info, io.BytesIO(data))
+                info = tarfile.TarInfo("batch/summary-0-of-2.csv")
+                info.size = 3
+                tar.addfile(info, io.BytesIO(b"a,b"))
+
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            result_file(folder / "full" / "prn-batch-0" / "prn-batch-0.tar.gz",
+                        ["GF05-Z14.PRN", "IO91-Z14.PRN", "GF05-US_AL.PRN", "IO91-US_AL.PRN"])
+            result_file(folder / "full" / "prn-batch-1" / "prn-batch-1.tar.gz", ["JO50-Z14.PRN", "GF05-CX.PRN"])
+            done = packing.pack(folder / "full", folder / "zips", expect=2)
+            self.assertEqual((done["archives"], done["squares"], done["files"]), (2, 3, 5))
+            self.assertEqual((done["short"], done["twice"]), ([("JO50", 1)], ["GF05"]))   # one short, one repeated
+            self.assertEqual(sorted(p.relative_to(folder / "zips").as_posix() for p in (folder / "zips").rglob("*.zip")),
+                             ["GF/GF05.zip", "IO/IO91.zip", "JO/JO50.zip"])
+            with zipfile.ZipFile(folder / "zips" / "GF" / "GF05.zip") as packed:
+                self.assertEqual(packed.namelist(), ["README.txt", "GF05-US_AL.PRN", "GF05-Z14.PRN"])
+                self.assertEqual(packed.read("GF05-Z14.PRN"), b"GF05-Z14.PRN to somewhere\r\nElev 80m\r\n")
+                old = b"GF05 to Z14 - method 25, SNR 10 dB/Hz, provisional, prn 0.1.0\r\nElev 80m\r\n   1 provisional\r\n"
+                self.assertEqual(packing.clean_title(old),
+                                 b"GF05 to Z14 - method 25, SNR 10 dB/Hz, prn 0.1.0\r\nElev 80m\r\n   1 provisional\r\n")
+                self.assertEqual(packing.clean_title(packing.clean_title(old)), packing.clean_title(old))
+                self.assertEqual(packing.clean_title(b"no title mark\r\n"), b"no title mark\r\n")
+                text = packed.read("README.txt").decode()
+                self.assertIn("Elevation-angle statistics from GF05", text)
+                self.assertIn("2 files, one for each destination", text)
+            first = (folder / "zips" / "GF" / "GF05.zip").read_bytes()
+            packing.pack(folder / "full", folder / "zips")
+            self.assertEqual((folder / "zips" / "GF" / "GF05.zip").read_bytes(), first)   # the same every time
+            with self.assertRaises(OSError):
+                packing.pack(folder / "nothing", folder / "zips")
+
     def test_points_of_a_zone(self):
         import tempfile
         with tempfile.TemporaryDirectory() as folder:

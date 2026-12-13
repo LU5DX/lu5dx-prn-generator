@@ -91,7 +91,7 @@ def one_destination(task):
     modes = {band: s["modes"] for band, s in stats.items()}
     added = {band: s["added"] for band, s in stats.items()} if rule else None
     title = (f"{square} to {prn_label(dest)} ({used} point{'' if used == 1 else 's'}) - VOACAP method 25, "
-             f"weight={weight}, SNR {snr:g} dB/Hz, provisional, lu5dx-prn-generator {__version__}")
+             f"weight={weight}, SNR {snr:g} dB/Hz, lu5dx-prn-generator {__version__}")
     return {"square": square, "code": code, "file": f"{square}-{dest.file_code}.PRN",
             "prn": format_prn(title, hist, modes, added), "points": used, "failed": failed,
             "skipped": skipped, "seconds": time.perf_counter() - started,

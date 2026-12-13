@@ -89,4 +89,5 @@ side is for GF05, while the logs come from all of zone 13.
 - Where the criterion already matches (most of 40 to 10 m), keep it: it is validated by 1.7 million QSOs.
 - Where the logs show a band open and the model does not (80 m to Japan), the statistics must not come out empty:
   take the modes VOACAP finds at the hours the logs show, weighted by the QSO counts.
-- N6BV's files stop being the reference for the low bands.
+- On the low-band paths where the logs show contacts and N6BV's files have no data, the comparison with his files
+  says nothing; the logs are the check there.

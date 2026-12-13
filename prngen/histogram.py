@@ -1,6 +1,6 @@
 """Turn VOACAP records into percent of the time per whole degree and band.
 
-The weighting implemented here is provisional (step 1.3 of docs/BACKGROUND.md). See docs/WEIGHTING.md.
+The weighting implemented here is described in docs/METHOD.md; how it was arrived at, in docs/WEIGHTING.md.
 """
 
 from .bands import ANGLE_MAX, ANGLE_MIN, BANDS, FOM_MAX

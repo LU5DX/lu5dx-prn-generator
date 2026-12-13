@@ -15,7 +15,7 @@ from .bands import BANDS, FOM_MAX
 from .compare import compare
 from .fom import fom_rows
 from .deck import SystemParams, build_deck
-from .destinations import resolve
+from .destinations import load_destinations, resolve
 from .histogram import WEIGHTS, WINDOW_DB, build_histogram, combine_histograms, mean_angle
 from . import batch
 from . import logs as contest_logs
@@ -511,6 +511,33 @@ def cmd_rbn_openings(args):
         rows, spots = con.execute(f"SELECT count(*), sum(spots) FROM read_parquet('{out.as_posix()}')").fetchone()
         print(f"{out}: {rows:,d} rows, {spots:,d} counted spots, {out.stat().st_size / 1e6:.1f} MB", flush=True)
     print(f"{time.perf_counter() - started:.0f} s")
+
+
+def cmd_pack(args):
+    from . import pack as packing
+    expect = None if args.any_count else len(load_destinations())
+
+    def progress(done, total, name, squares):
+        if done % 10 == 0 or done == total:
+            print(f"{done:4d}/{total}  {name}  {squares:,d} squares so far", flush=True)
+
+    started = time.perf_counter()
+    try:
+        done = packing.pack(args.source, args.out, expect, progress)
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
+    print(f"{args.out}: {done['squares']:,d} zips with {done['files']:,d} files from {done['archives']} result files, "
+          f"{done['bytes'] / 1e6:.0f} MB; {time.perf_counter() - started:.0f} s")
+    world = set(batch.load_squares())
+    have = {path.stem for path in Path(args.out).glob("*/*.zip")}
+    print(f"of the {len(world):,d} squares with land: {len(world & have):,d} packed, {len(world - have):,d} missing"
+          + (": " + " ".join(sorted(world - have)[:12]) + (" ..." if len(world - have) > 12 else "") if world - have else ""))
+    for square, count in done["short"][:20]:
+        print(f"  {square}: {count} files, not {expect}")
+    if done["twice"]:
+        print(f"  in more than one result file, kept from the first: {' '.join(done['twice'][:20])}")
+    if done["short"] or done["twice"]:
+        sys.exit(1)
 
 
 def cmd_zone_points(args):
@@ -1019,6 +1046,12 @@ def main(argv=None):
     rp.add_argument("--khz", type=float, default=0.3, help="as in rbn-openings")
     rp.add_argument("--fresh", action="store_true", help="redo the months already summarised")
     rp.set_defaults(func=cmd_rbn_places)
+
+    pk = sub.add_parser("pack", help="one zip per square of origin, out of the result files of a run by square")
+    pk.add_argument("--from", dest="source", default="out/full", help="folder with the prn-batch-<n>.tar.gz of a run, at any depth")
+    pk.add_argument("--out", default="out/zips", help="the zips go to <out>/<field>/<square>.zip")
+    pk.add_argument("--any-count", action="store_true", help="do not ask every square for one file per destination of the list")
+    pk.set_defaults(func=cmd_pack)
 
     zp = sub.add_parser("zone-points", help="place up to four weighed points in each zone that is one destination")
     zp.add_argument("--stations", default="out/rbn-place-stations.csv", help="from rbn-places")

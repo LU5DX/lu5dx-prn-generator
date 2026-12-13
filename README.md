@@ -8,8 +8,11 @@ Elevation-angle statistics (`.PRN`) generated with VOACAP and checked against co
 Reverse Beacon Network spots since 2009, for any origin and more destinations, as open data for the
 [LU5DX Terrain Analyzer](https://github.com/LU5DX/lu5dx-terrain-analyzer).
 
-**Estado / Status:** v0.1.0, prototipo en validación / prototype under validation. Todavía no publica datos para la
-herramienta / it does not publish data for the tool yet.
+**Estado / Status:** v0.1.0. Corrida completa del 2026-12-12: 9.631 rectángulos de origen hacia 146 destinos, un
+zip por rectángulo; todavía sin publicar / full run of 2026-12-12: 9,631 squares of origin towards 146 destinations,
+one zip per square; not published yet.
+
+**El método, de punta a punta / the method, end to end:** [docs/METHOD.md](docs/METHOD.md).
 
 ---
 
@@ -34,28 +37,30 @@ la herramienta no puede distribuir. Este proyecto genera estadística propia.
 - **Los destinos son las 40 zonas CQ**, con las grandes divididas (Estados Unidos por estado, Sudamérica en
   detalle): 146 en total, en [data/destinations.csv](data/destinations.csv).
 
-### Qué se sabe hasta ahora (2026-12-10)
+### Qué se sabe hasta ahora (2026-12-12)
 
 - De 40 a 10 m, el criterio de banda abierta del modelo coincide con el 98 al 100 % de 1,77 millones de QSO reales
   desde GF05 hacia Norteamérica, Europa, Japón y África.
 - En 80 m, comparado con la RBN desde seis orígenes, el modelo acierta hasta unos 10.000 km (91 a 100 % de lo
   observado) y falla más allá de 13.000 km entre hemisferios: nunca abre de Buenos Aires a Japón, ni de Europa a
   Oceanía a la hora en que se escucha.
-- Regla para 80 m: un mes y hora cuenta como abierto si lo abre el modelo o si la RBN muestra señal. Las horas que
-  vienen solo de lo observado quedan marcadas como de menor confianza (fila `Added` de cada archivo). Ya está en
-  el generador para un origen y cuatro caminos; falta llevarla a los 146 destinos.
-- 160 m no lleva columna de ángulos: VOACAP no llega y nada observado dice con qué ángulo llegan las señales. Se
-  puede dar cuándo abre la banda hacia cada destino.
+- Regla para 80 m: un mes y hora cuenta como abierto si lo abre el modelo o si la RBN muestra señal cerca del
+  origen (500 km). Las horas que vienen solo de lo observado quedan marcadas como de menor confianza (fila `Added`
+  de cada archivo). El 63 % de los rectángulos tiene observaciones cerca; el resto queda con el modelo solo.
+- Los archivos van de 1 a 90 grados, porque hacia destinos cercanos los ángulos son altos: de Buenos Aires a
+  Uruguay no hay ningún modo por debajo de 36 grados.
+- Cada zona CQ que es un solo destino se calcula hacia hasta cuatro puntos, ubicados donde están sus estaciones.
+- 160 m no lleva columna de ángulos: VOACAP no llega y nada observado dice con qué ángulo llegan las señales.
 - La actividad geomagnética corta a la mitad o más los caminos de alta latitud en 80 m y no toca los de latitudes
   medias y bajas. Decide los días, no las horas.
-- Los archivos LU de N6BV no traen 80 ni 40 m hacia Japón. Sirven como control, no como referencia en las bandas
-  bajas. Contra N6BV, con una antena de prueba: dentro de 0,5 a 1 dB de 17 a 10 m; 40 m queda 1 a 2 dB por debajo;
-  80 m hacia Europa, a 0,2 dB.
-- Los archivos generados hasta ahora (9.631 rectángulos, siete destinos) son la versión 0, provisoria y sin
-  publicar. Los definitivos salen de una corrida con los destinos nuevos y la regla de 80 m. El generador ya usa
-  los destinos nuevos y guarda con cada banda la cantidad de modos, para poder sumar destinos.
+- Comparado con los archivos LU de N6BV, con una antena de prueba: dentro de 0,5 a 1 dB de 17 a 10 m hacia Europa,
+  Norteamérica, África y Oceanía; 40 m queda 1 a 2 dB por debajo; 80 m hacia Europa, a 0,2 dB. Hacia Japón sus
+  archivos no traen 80 ni 40 m, así que ahí no hay con qué comparar. Ninguno de los dos juegos de archivos está
+  contrastado con ángulos medidos.
+- Los límites conocidos están en la sección 10 de [docs/METHOD.md](docs/METHOD.md).
 
-El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparación con N6BV),
+El método está en [docs/METHOD.md](docs/METHOD.md). El registro de cómo se llegó, con cada medición:
+[docs/WEIGHTING.md](docs/WEIGHTING.md) (modelo, ponderación y comparación con N6BV),
 [docs/LOGS.md](docs/LOGS.md) (logs de concursos), [docs/RBN.md](docs/RBN.md) (Reverse Beacon Network) y
 [docs/ROADMAP.md](docs/ROADMAP.md) (decisiones y lo que sigue).
 [docs/BACKGROUND.md](docs/BACKGROUND.md) cuenta por qué existe el proyecto y cómo se planteó al principio.
@@ -79,6 +84,7 @@ El detalle está en [docs/WEIGHTING.md](docs/WEIGHTING.md) (método y comparaci�
 | `rbn-observed` | Escribe en `data/observed-80m.csv` las horas en que 80 m se observó abierta, por nivel de manchas: lo que lee el generador para la regla de 80 m (`generate --observed-origin`) |
 | `rbn-places` | Resume los spots confirmados de 80 m y 160 m por lugar (de la estación o del skimmer) y destino |
 | `rbn-observed-places` | Escribe las horas observadas por lugar, destino, mes y nivel de manchas, un archivo comprimido por banda y mes |
+| `pack` | Reagrupa los archivos de resultado de una corrida por rectángulos en un zip por rectángulo de origen, con todos sus destinos |
 | `zone-points` | Ubica hasta cuatro puntos con peso en cada zona que es un solo destino, según dónde están sus estaciones (`data/zone-points.csv`); los países se ubican con cty.dat (country-files.com) |
 | `observed-check` | Prueba la regla de 80 m por lugar sobre registros ya guardados, para varios radios y mínimos de días, y cuenta cuántos rectángulos del mundo tienen observaciones cerca |
 | `log-zones` | La zona CQ que dio cada estación trabajada en los logs públicos del CQ WW: la materia prima de `data/prefix-zones.csv`; retoma donde quedó |
@@ -125,28 +131,31 @@ which the tool cannot ship. This project generates its own.
 - **The destinations are the 40 CQ zones**, with the large ones divided (the United States by state, South
   America in detail): 146 in all, in [data/destinations.csv](data/destinations.csv).
 
-### What is known so far (2026-12-10)
+### What is known so far (2026-12-12)
 
 - From 40 m to 10 m, the model's criterion for an open band matches 98 to 100 % of 1.77 million real QSOs from
   GF05 towards North America, Europe, Japan and Africa.
 - On 80 m, against RBN from six origins, the model is right up to about 10,000 km (91 to 100 % of what is
   observed) and fails beyond 13,000 km between hemispheres: it never opens Buenos Aires to Japan, nor Europe to
   Oceania at the hour it is heard.
-- Rule for 80 m: a month and hour counts as open when the model opens it or when RBN shows signal. The hours that
-  come only from observation are marked as of lower confidence (row `Added` of each file). It is in the generator
-  for one origin and four paths; the 146 destinations come next.
+- Rule for 80 m: a month and hour counts as open when the model opens it or when RBN shows signal near the origin
+  (500 km). The hours that come only from observation are marked as of lower confidence (row `Added` of each
+  file). 63 % of the squares have observations nearby; the rest keep the model alone.
+- The files go from 1 to 90 degrees, because towards near destinations the angles are high: from Buenos Aires to
+  Uruguay no mode arrives below 36 degrees.
+- Each CQ zone that is one destination is computed towards up to four points, placed where its stations are.
 - 160 m has no column of angles: VOACAP does not reach it and nothing observed says at what angle the signals
-  arrive. What can be given is when the band opens towards each destination.
+  arrive.
 - Geomagnetic activity cuts the high-latitude paths on 80 m by half or more and leaves those at middle and low
   latitudes untouched. It decides the days, not the hours.
-- N6BV's LU files have no 80 m or 40 m towards Japan. They are a check, not a reference on the low bands. Against
-  N6BV, with a test antenna: within 0.5 to 1 dB from 17 m to 10 m; 40 m comes out 1 to 2 dB lower; 80 m towards
-  Europe, within 0.2 dB.
-- The files generated so far (9,631 squares, seven destinations) are version 0, provisional and not published.
-  The final ones come from a run with the new destinations and the rule for 80 m. The generator already uses the
-  new destinations and keeps the number of modes with each band, so that destinations can be added.
+- Compared with N6BV's LU files, with a test antenna: within 0.5 to 1 dB from 17 m to 10 m towards Europe, North
+  America, Africa and Oceania; 40 m comes out 1 to 2 dB lower; 80 m towards Europe, within 0.2 dB. Towards Japan
+  his files have no 80 m or 40 m, so there is nothing to compare with there. Neither set of files has been
+  checked against measured angles.
+- The known limits are in section 10 of [docs/METHOD.md](docs/METHOD.md).
 
-Details: [docs/WEIGHTING.md](docs/WEIGHTING.md) (method and comparison with N6BV), [docs/LOGS.md](docs/LOGS.md)
+The method is in [docs/METHOD.md](docs/METHOD.md). The record of how it was arrived at, with every measurement:
+[docs/WEIGHTING.md](docs/WEIGHTING.md) (model, weighting and comparison with N6BV), [docs/LOGS.md](docs/LOGS.md)
 (contest logs), [docs/RBN.md](docs/RBN.md) (Reverse Beacon Network) and [docs/ROADMAP.md](docs/ROADMAP.md)
 (decisions and what comes next). [docs/BACKGROUND.md](docs/BACKGROUND.md)
 explains why the project exists and how it was first planned.
@@ -170,6 +179,7 @@ explains why the project exists and how it was first planned.
 | `rbn-observed` | Writes to `data/observed-80m.csv` the hours 80 m was observed open, by sunspot level: what the generator reads for the 80 m rule (`generate --observed-origin`) |
 | `rbn-places` | Summarises the confirmed spots of 80 m and 160 m by place (of the station or of the skimmer) and destination |
 | `rbn-observed-places` | Writes the observed hours by place, destination, month and sunspot level, one packed file per band and month |
+| `pack` | Regroups the result files of a run by square into one zip per square of origin, with all its destinations |
 | `zone-points` | Places up to four weighed points in each zone that is one destination, by where its stations are (`data/zone-points.csv`); countries are placed with cty.dat (country-files.com) |
 | `observed-check` | Tries the 80 m rule by place on records already saved, for several radii and minimums of days, and counts how many squares of the world have observations nearby |
 | `log-zones` | The CQ zone given by every station worked in the CQ WW public logs: the raw material of `data/prefix-zones.csv`; resumes where it stopped |
@@ -199,6 +209,10 @@ N6BV's `.PRN` files go in `private/` and results in `out/`; git ignores both.
 - Logs públicos / public logs: CQ WW y CQ WPX, World Wide Radio Operators Foundation.
 - Spots: [Reverse Beacon Network](https://reversebeacon.net/), datos crudos de libre uso para estudio y análisis /
   raw data freely available for study and analysis.
+- Datos de callbook / callbook data: [HamQTH](https://www.hamqth.com) y / and [HamDB](https://hamdb.org). Licencias de
+  EE.UU. / US licence data: Universal Licensing System, FCC.
+- Archivo de países / country file: cty.dat, AD1C, [country-files.com](https://www.country-files.com).
+- Números de manchas / sunspot numbers: GFZ Potsdam; WDC-SILSO, Royal Observatory of Belgium, Brussels.
 
 ## Licencia / License
 

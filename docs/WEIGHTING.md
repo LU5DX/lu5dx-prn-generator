@@ -1,5 +1,8 @@
 # Weighting: what the prototype does and what is still open
 
+The method as it stands today is in [METHOD.md](METHOD.md). This document is the record of the experiments that
+led to it, in the order they were made; where the two differ, METHOD.md is the current one.
+
 This is step 1.3 of the original plan ([BACKGROUND.md](BACKGROUND.md)). It records what the code does and what each experiment showed, so
 that the choices can be changed on purpose and not by accident. For when a band is really open, see
 [LOGS.md](LOGS.md); for the plan, [ROADMAP.md](ROADMAP.md).
@@ -95,9 +98,9 @@ What each experiment showed:
 
 Where it stands: a residual tilt with frequency. On 40 m our angles are lower than N6BV's (about 1 to 1.5 dB with
 this yardstick); on 15 to 10 m they are higher, up to 1 dB with the dipole at 10 m and within 0.5 dB from 20 m up.
-N6BV said in 2009 that his older statistics carried wrong low-frequency loss tables and fewer receiving points; it
-is not known which generation the LU file used here belongs to. One file cannot tell a flaw of the method from a
-feature of that file: the other LU destinations are the next check.
+N6BV said in 2009 that his statistics had been revised, with corrected low-frequency loss tables and more
+receiving points; it is not known which generation the LU file used here belongs to. One comparison cannot tell a feature
+of this method from a feature of that file: the other LU destinations are the next check.
 
 ## All seven LU destinations (2026-12-08, GF05, `--spread --snr 10`)
 
@@ -116,9 +119,9 @@ dipole heights of 10 to 40 m. "none" = that file has no data for the band.
 
 - 40 m and 30 m come out lower in angle than N6BV towards EU, US, AF and OC alike (1 to 2 dB on 40 m). It is
   systematic, not a feature of the Europe file.
-- N6BV's LU files have no 80 m and no 40 m data towards JA, and no 80 m towards OC. Those files cannot be the only
-  truth for the low bands. N6BV himself said (Visalia 2009) that his older statistics used wrong low-frequency loss
-  tables and left blanks on 80 m for exotic paths.
+- N6BV's LU files have no 80 m and no 40 m data towards JA, and no 80 m towards OC, so on those paths there is
+  nothing to compare with. In his 2009 talk at Visalia, N6BV said that his earlier statistics used
+  low-frequency loss tables that were later corrected and had blanks on 80 m for such paths.
 - Towards JA and AS (15,000 to 18,500 km) our angles are much lower than his from 20 m to 15 m with low antennas.
   Not understood yet.
 - SA is a different regime: points from 1,100 km away, mean angles of 11 to 16 degrees and up to 13 % of the modes
@@ -205,8 +208,8 @@ the added hours:
 - Model alone, the 80 m column towards Europe is within 0.2 dB of N6BV's. Weighting by REL instead of counting
   modes puts it 5 dB away: counting stays.
 - The added hours are edge hours and bring higher angles; how much they move the column depends on the window,
-  between 1 and 3.5 dB towards Europe. N6BV cannot referee: his files come from a model too and have no such
-  hours.
+  between 1 and 3.5 dB towards Europe. The comparison with N6BV's file cannot settle it: both come from a
+  model, and his has no such hours.
 - The window that matches how the model's own marginal hours are counted is 5 to 8 dB. That is the working
   choice; the sensitivity is real and is stated here so that it is not mistaken for a result.
 - N6BV has no 80 m data towards Japan or Oceania; the rule gives both a column.
