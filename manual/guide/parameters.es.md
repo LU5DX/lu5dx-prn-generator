@@ -18,3 +18,8 @@ valores por defecto son 1,5 kW y 10 dB/Hz. La SNR requerida decide cuándo una b
 
 Cada combinación de un mes marcado y un nivel de manchas marcado se vuelve una corrida del modelo, así que un
 barrido completo son muchas corridas. Todo se calcula en tu máquina y tarda unos segundos.
+
+<figure markdown="span">
+  ![La barra lateral con los controles de ciclo solar, meses, bandas y sistema](../assets/screenshots/sidebar.png)
+  <figcaption>Las opciones de predicción.</figcaption>
+</figure>

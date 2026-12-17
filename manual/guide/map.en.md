@@ -17,3 +17,8 @@ back.
 
 **Layers.** The map uses the standard OpenStreetMap layer. The points you place carry their own metadata, so the
 base map is just for orientation.
+
+<figure markdown="span">
+  ![The planisphere with the orange origin pin and two blue destination pins](../assets/screenshots/map.png)
+  <figcaption>Origin in orange, destinations in blue, on the world planisphere.</figcaption>
+</figure>

@@ -16,3 +16,8 @@ occidental sale como `CQ14_JN49`. Desmarcá todo y cae en `DEST`. Si dos destino
 segundo recibe un `-2`, el tercero un `-3`, y así.
 
 El resultado es un ZIP con un archivo por destino. Descomprimilo y apuntá HFTA, o tu propio análisis, a la carpeta.
+
+<figure markdown="span">
+  ![El panel de resultados: una línea por destino, con el conteo de registros y la mejor confiabilidad por banda](../assets/screenshots/results.png)
+  <figcaption>Lo que muestra el panel de resultados después de una corrida.</figcaption>
+</figure>

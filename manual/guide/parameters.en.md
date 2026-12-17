@@ -18,3 +18,8 @@ the one place this matters most.
 
 Every combination of a checked month and a checked sunspot level becomes one run of the model, so a full sweep is
 many runs. It is all computed locally and takes a few seconds.
+
+<figure markdown="span">
+  ![The sidebar with the solar-cycle, months, bands and system controls](../assets/screenshots/sidebar.png)
+  <figcaption>The prediction settings.</figcaption>
+</figure>

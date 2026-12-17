@@ -16,3 +16,8 @@ Europe comes out as `CQ14_JN49`. Untick everything and it falls back to `DEST`. 
 the same name, the second gets a `-2`, the third a `-3`, and so on.
 
 The result is a ZIP with one file per destination. Unzip it and point HFTA, or your own analysis, at the folder.
+
+<figure markdown="span">
+  ![The results panel: one line per destination, with the record count and the best reliability per band](../assets/screenshots/results.png)
+  <figcaption>What the results panel shows after a run.</figcaption>
+</figure>

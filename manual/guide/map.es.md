@@ -17,3 +17,8 @@ traer el panel de vuelta.
 
 **Capas.** El mapa usa la capa estándar de OpenStreetMap. Los puntos que marcás llevan su propia metadata, así
 que el mapa de fondo es solo para orientarte.
+
+<figure markdown="span">
+  ![El planisferio con el pin naranja del origen y dos pines azules de destino](../assets/screenshots/map.png)
+  <figcaption>Origen en naranja, destinos en azul, sobre el planisferio del mundo.</figcaption>
+</figure>

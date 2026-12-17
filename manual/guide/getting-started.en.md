@@ -3,6 +3,11 @@
 Open the tool at <https://lu5dx.github.io/lu5dx-prn-generator/>. There is nothing to install and nothing to upload.
 The whole engine runs in your browser.
 
+<figure markdown="span">
+  ![The whole tool: the planisphere on the right, the settings on the left, and the Generate button in the header](../assets/screenshots/overview.png)
+  <figcaption>The tool with an origin and two destinations set.</figcaption>
+</figure>
+
 The flow is three steps:
 
 1. **Set the origin.** Click the map once where the station is. A orange pin appears, and the sidebar shows it as

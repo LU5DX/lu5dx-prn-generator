@@ -3,6 +3,11 @@
 Abrí la herramienta en <https://lu5dx.github.io/lu5dx-prn-generator/>. No hay nada que instalar ni nada que subir.
 Todo el motor corre en tu navegador.
 
+<figure markdown="span">
+  ![La herramienta completa: el planisferio a la derecha, las opciones a la izquierda y el botón Generate en el encabezado](../assets/screenshots/overview.png)
+  <figcaption>La herramienta con un origen y dos destinos marcados.</figcaption>
+</figure>
+
 El flujo son tres pasos:
 
 1. **Fijá el origen.** Hacé click una vez en el mapa, donde está la estación. Aparece un pin naranja y la barra
