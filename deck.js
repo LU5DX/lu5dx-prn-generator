@@ -18,7 +18,7 @@ const DEFAULTS = {
   noise_dbw: 145.0,
   min_angle: 0.1,
   req_rel: 90.0,
-  req_snr: 24.0,
+  req_snr: 10.0,
   mpath_power: 3.0,
   mpath_delay: 0.1,
 };

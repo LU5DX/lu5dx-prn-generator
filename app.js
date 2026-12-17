@@ -338,7 +338,7 @@ async function run() {
 
   const system = {
     power_kw: parseFloat($('power').value) || 1.5,
-    req_snr: parseFloat($('snr').value) || 24.0,
+    req_snr: parseFloat($('snr').value) || 10.0,
   };
 
   const dests = state.dests;
