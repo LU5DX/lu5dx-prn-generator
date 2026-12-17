@@ -15,7 +15,9 @@ Las partes que marcás se unen con un guion bajo, así que con CQ zone y grid lo
 occidental sale como `CQ14_JN49`. Desmarcá todo y cae en `DEST`. Si dos destinos terminan con el mismo nombre, el
 segundo recibe un `-2`, el tercero un `-3`, y así.
 
-El resultado es un ZIP con un archivo por destino. Descomprimilo y apuntá HFTA, o tu propio análisis, a la carpeta.
+El resultado es un ZIP con un archivo por destino. Descomprimilo y cargá la carpeta en el
+[LU5DX Terrain Analyzer](https://lu5dx.github.io/lu5dx-terrain-analyzer/) — o en cualquier otra herramienta que
+lea el formato HFTA, o en tu propio análisis.
 
 <figure markdown="span">
   ![El panel de resultados: una línea por destino, con el conteo de registros y la mejor confiabilidad por banda](../assets/screenshots/results.png)

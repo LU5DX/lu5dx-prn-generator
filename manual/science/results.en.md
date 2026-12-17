@@ -14,7 +14,8 @@ It holds the elevation-angle statistics in HFTA `.PRN` format, from every 4-char
   `<origin>-<destination>.PRN`, and a `README.txt` that says how to read them.
 - **`lu5dx-prn-all.zip`** — 1.3 GB, the 199 archives by field in one file.
 
-For a station in GF05: download `GF.zip`, unpack it, open the `GF05` folder and point HFTA at it.
+For a station in GF05: download `GF.zip`, unpack it, open the `GF05` folder and load it into the
+[LU5DX Terrain Analyzer](https://lu5dx.github.io/lu5dx-terrain-analyzer/).
 
 ## The destinations
 

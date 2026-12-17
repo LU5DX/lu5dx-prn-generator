@@ -14,7 +14,8 @@ caracteres con tierra — 9.631 — hacia 146 destinos: 1.406.126 archivos.
   `<origen>-<destino>.PRN`, y un `README.txt` que dice cómo leerlos.
 - **`lu5dx-prn-all.zip`** — 1,3 GB, los 199 archivos por campo en uno solo.
 
-Para una estación en GF05: bajá `GF.zip`, descomprimilo, abrí la carpeta `GF05` y apuntá HFTA ahí.
+Para una estación en GF05: bajá `GF.zip`, descomprimilo, abrí la carpeta `GF05` y cargala en el
+[LU5DX Terrain Analyzer](https://lu5dx.github.io/lu5dx-terrain-analyzer/).
 
 ## Los destinos
 
