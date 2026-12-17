@@ -1,0 +1,135 @@
+site_name: LU5DX PRN Generator
+site_description: Manual for the LU5DX PRN Generator, a browser tool that computes elevation-angle (.PRN) files with VOACAP for any origin and destination.
+site_author: LU5DX
+site_url: https://lu5dx.github.io/lu5dx-prn-generator/docs/
+repo_url: https://github.com/LU5DX/lu5dx-prn-generator
+repo_name: LU5DX/lu5dx-prn-generator
+copyright: © 2026 LU5DX · Manual CC BY-SA 4.0 · Herramienta GNU GPL v3
+
+docs_dir: manual
+
+theme:
+  name: material
+  language: en
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
+  icon:
+    logo: material/sine-wave
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Light mode }
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.tooltips
+    - content.tabs.link
+
+plugins:
+  - search
+  - glightbox:
+      touchNavigation: true
+      loop: false
+      effect: zoom
+      zoomable: true
+      draggable: false
+      auto_caption: true
+      caption_position: bottom
+      background: none
+      shadow: false
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: es
+          name: Español
+          build: true
+          site_description: Manual del generador de .PRN, una herramienta en el navegador que calcula archivos de ángulos de elevación con VOACAP.
+          nav_translations:
+            Home: Inicio
+            User guide: Guía de usuario
+            Getting started: Primeros pasos
+            The map: El mapa
+            Prediction parameters: Parámetros de predicción
+            Naming and downloading: Nombres y descarga
+            Persistence and Delete all: Persistencia y Borrar todo
+            What to believe (limits): Qué creerle y qué no (límites)
+            Technical background: Fundamentos técnicos
+            Overview: Resumen
+            The method: El método
+            VOACAP and the solar cycle: VOACAP y el ciclo solar
+            Weighting model: Modelo de ponderación
+            Validation — contest logs: Validación — logs de concursos
+            Validation — Reverse Beacon Network: Validación — Reverse Beacon Network
+            The .PRN format: El formato .PRN
+            Architecture: Arquitectura
+            Published results: Resultados publicados
+            Other projects: Otros proyectos
+            Terrain Analyzer: Terrain Analyzer
+            Four Square Array Designer: Diseñador de Four Square
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - footnotes
+  - tables
+  - def_list
+  - abbr
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed: { alternate_style: true }
+  - pymdownx.arithmatex: { generic: true }
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+extra_javascript:
+  - assets/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+extra_css:
+  - assets/extra.css
+
+nav:
+  - Home: index.md
+  - User guide:
+      - Getting started: guide/getting-started.md
+      - The map: guide/map.md
+      - Prediction parameters: guide/parameters.md
+      - Naming and downloading: guide/naming.md
+      - Persistence and Delete all: guide/persistence.md
+      - What to believe (limits): guide/limits.md
+  - Technical background:
+      - Overview: science/index.md
+      - The method: science/method.md
+      - VOACAP and the solar cycle: science/solar-cycle.md
+      - Weighting model: science/weighting.md
+      - Validation — contest logs: science/logs.md
+      - Validation — Reverse Beacon Network: science/rbn.md
+      - The .PRN format: science/prn-format.md
+      - Architecture: science/architecture.md
+      - Published results: science/results.md
+  - Other projects:
+      - Terrain Analyzer: other/terrain-analyzer.md
+      - Four Square Array Designer: other/4square-designer.md

@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'web/**'
+      - 'manual/**'
+      - 'mkdocs.yml'
+      - 'requirements.txt'
+      - 'tools/assemble.py'
   workflow_dispatch:
 
 permissions:
@@ -19,9 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python tools/assemble.py
+      - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./web
+          publish_dir: ./site
           publish_branch: gh-pages
