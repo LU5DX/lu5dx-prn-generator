@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LU5DX PRN Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #e9eef2; --panel: #fbfcfd; --ink: #13212c; --muted: #566877;
+      --line: #c5d0d9; --soft: #dde5eb;
+      --accent: #0a6a94; --hot: #cf4a12; --ok: #2c7a4b; --warn: #a86a10; --bad: #b3261e;
+      --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+      --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #0c161e; --panel: #13222d; --ink: #e3ecf2; --muted: #8ea2b1;
+        --line: #2b3f4e; --soft: #1b2e3b;
+        --accent: #58bfe6; --hot: #ff8b4d; --ok: #62c48a; --warn: #e2ab4a; --bad: #f2776f;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); display: flex; flex-direction: column; }
+    h1, h2 { font-family: var(--display); font-weight: 600; letter-spacing: .02em; text-wrap: balance; margin: 0; }
+
+    header.top {
+      flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center;
+      justify-content: space-between; padding: 14px 20px; border-bottom: 2px solid var(--ink); background: var(--panel);
+    }
+    header.top h1 { font-size: 24px; line-height: 1.1; text-transform: uppercase; letter-spacing: .04em; }
+    header.top .sub { color: var(--muted); font-size: 13px; margin-top: 2px; max-width: 60ch; }
+
+    .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button.btn, a.btn, .menu summary {
+      font: 500 13px var(--body); padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px;
+      background: var(--panel); color: var(--ink); cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    button.btn:hover, a.btn:hover, .menu summary:hover { border-color: var(--accent); }
+    button.btn:focus-visible, a.btn:focus-visible, .menu summary:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+
+    .rungroup { display: inline-flex; align-items: center; gap: 8px; }
+    .btn.run {
+      background: var(--accent); border-color: var(--accent); color: var(--panel);
+      position: relative; overflow: hidden; min-width: 128px; justify-content: center;
+    }
+    .btn.run .fill { position: absolute; inset: 0; width: 0%; background: var(--ok); transition: width .18s ease; }
+    .btn.run .lbl { position: relative; z-index: 1; }
+    .btn.run:disabled { opacity: .55; cursor: default; }
+    .btn.run.running { opacity: 1; cursor: default; }
+    .runstatus { font: 600 15px var(--mono); color: var(--accent); min-width: 96px; font-variant-numeric: tabular-nums; }
+    .runstatus.done { color: var(--ok); }
+    .runstatus.err { color: var(--bad); }
+    .runstatus.idle { color: var(--muted); font-weight: 400; }
+
+    .vsep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
+
+    .menu { position: relative; }
+    .menu summary { list-style: none; }
+    .menu summary::-webkit-details-marker { display: none; }
+    .menu-list {
+      position: absolute; right: 0; top: calc(100% + 4px); background: var(--panel); border: 1px solid var(--line);
+      border-radius: 8px; padding: 4px; display: grid; min-width: 190px; z-index: 1200; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+    }
+    .menu-list a { font: 500 13px var(--body); color: var(--ink); text-decoration: none; padding: 7px 10px; border-radius: 5px; }
+    .menu-list a:hover { background: var(--soft); color: var(--accent); }
+
+    .layout { flex: 1 1 auto; min-height: 0; position: relative; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+    :root.side-off .layout { grid-template-columns: minmax(0, 1fr); }
+
+    #map { width: 100%; height: 100%; background: var(--soft); }
+
+    aside.params {
+      background: var(--panel); border-right: 1px solid var(--line);
+      display: flex; flex-direction: column; min-height: 0; min-width: 0;
+    }
+    .sidebtn {
+      flex: 0 0 auto; margin: 8px 0 0 8px; width: 32px; height: 30px; padding: 0;
+      display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px;
+      background: none; color: var(--ink); cursor: pointer;
+    }
+    .sidebtn:hover { border-color: var(--accent); }
+    .sidebtn svg { width: 18px; height: 18px; }
+    :root.side-off aside.params {
+      position: absolute; left: 10px; top: 10px; z-index: 1100;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+      width: 36px; height: 34px; padding: 0;
+    }
+    :root.side-off aside.params > *:not(.sidebtn) { display: none; }
+    :root.side-off .sidebtn { margin: 0; border: 0; width: 100%; height: 100%; border-radius: 6px; }
+
+    .side-scroll {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 14px 14px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .side-foot { flex: 0 0 auto; border-top: 1px solid var(--line); padding: 10px 14px 12px; min-width: 0; }
+
+    aside.params h2 { font-size: 16px; text-transform: uppercase; letter-spacing: .05em; }
+    .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+
+    fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
+    legend { font: 600 14px var(--display); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); padding: 0; margin-bottom: 2px; }
+
+    .fold { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+    .foldbtn {
+      display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer;
+      font: 600 13px var(--body); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 0;
+    }
+    .foldbtn:hover { color: var(--ink); }
+    .foldbtn i { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin: 0 3px 3px 2px; transition: transform .12s; }
+    .foldbtn[aria-expanded="false"] i { transform: rotate(-45deg); margin-bottom: 0; }
+    .foldbody { margin-top: 10px; display: grid; gap: 8px; }
+    .foldbtn[aria-expanded="false"] + .foldbody { display: none; }
+
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .row > label { font-size: 13px; }
+    .row .val { font: 600 13px var(--mono); color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="number"] { width: 100%; font: 14px var(--mono); padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); }
+    input[type="number"]:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+    .row input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+
+    .chkgrid { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chkchip { position: relative; }
+    .chkchip input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+    .chkchip span { display: block; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+    .chkchip input:checked + span { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+    .chkchip input:focus-visible + span { outline: 2px solid var(--hot); outline-offset: 1px; }
+
+    .minirow { display: flex; gap: 8px; }
+    .minirow button { font: 500 11.5px var(--body); padding: 2px 8px; border: 1px solid var(--line); border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+    .minirow button:hover { color: var(--ink); border-color: var(--accent); }
+
+    .clearbtn { font: 500 12px var(--body); color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; align-self: flex-start; margin-top: 2px; }
+    .clearbtn:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
+    .clearbtn:disabled { opacity: .4; cursor: default; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      font: 500 12px var(--body); color: var(--ink); background: var(--soft);
+      border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px;
+      display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); }
+    .chip .badge { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 4px; }
+    .chip .badge.origin { background: var(--hot); color: #fff; }
+    .chip .badge.dest { background: var(--accent); color: #fff; }
+    .chip-name { font-weight: 500; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chip-meta { font: 11px var(--mono); color: var(--muted); }
+    .chip button { border: 0; background: none; color: var(--muted); cursor: pointer; font: 700 12px var(--mono); padding: 0 2px; }
+    .chip button:hover { color: var(--bad); }
+
+    #results { display: none; }
+    #results.on { display: block; overflow-y: auto; max-height: 26vh; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); }
+    #results h2 { font-size: 13px; margin: 0 0 6px; color: var(--accent); }
+    .resultline { font: 12.5px var(--mono); display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--soft); }
+    .resultline:last-child { border-bottom: 0; }
+    .resultline .b { font-weight: 600; }
+    .resultline .n { color: var(--muted); }
+
+    /* map pins: origin = hot (orange), dest = accent (blue) */
+    .pin { width: 18px; height: 18px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+    .pin.origin { background: var(--hot); }
+    .pin.dest { background: var(--accent); }
+
+    .pop { font: 13px var(--body); }
+    .pop-title { font-weight: 600; margin-bottom: 3px; }
+    .pop-meta { font: 11.5px var(--mono); color: var(--muted); }
+    .pop-rename { margin-top: 6px; font: 500 12px var(--body); color: var(--accent); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; cursor: pointer; }
+    .pop-rename:hover { border-color: var(--accent); }
+
+    .leaflet-container { font: 12px var(--body); }
+    .leaflet-control-layers { font: 12px var(--body); }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>LU5DX PRN Generator</h1>
+      <p class="sub">Elevation-angle files (.PRN) for any origin and destination, computed in your browser.</p>
+    </div>
+    <div class="tools">
+      <div class="rungroup">
+        <button class="btn run" id="btnRun" disabled><span class="fill" id="fill"></span><span class="lbl" id="runLbl">Generate .PRN</span></button>
+        <span class="runstatus idle" id="runStatus">Ready</span>
+      </div>
+      <span class="vsep"></span>
+      <a class="btn" href="docs/" target="_blank" rel="noopener">Docs</a>
+      <a class="btn" href="https://github.com/LU5DX/lu5dx-prn-generator" target="_blank" rel="noopener">GitHub</a>
+      <details class="menu">
+        <summary class="btn">Tools &#9662;</summary>
+        <div class="menu-list">
+          <a href="https://lu5dx.github.io/lu5dx-terrain-analyzer/" target="_blank" rel="noopener">Terrain Analyzer</a>
+          <a href="https://lu5dx.github.io/lu5dx-4square-designer/" target="_blank" rel="noopener">4-Square Designer</a>
+          <a href="https://lu5dx.github.io/" target="_blank" rel="noopener">LU5DX Home</a>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="params" aria-label="Parameters">
+      <button class="sidebtn" id="btnSide" title="Toggle sidebar" aria-label="Toggle sidebar">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+
+      <div class="side-scroll">
+        <h2>Prediction</h2>
+        <p class="hint">First click on the map sets the <b>origin</b> (TX); each next click adds a <b>destination</b> (RX). Right-click a marker &mdash; or its &times; &mdash; to remove it. To move the origin, remove it first.</p>
+
+        <div class="fold">
+          <button class="foldbtn" type="button" aria-expanded="true" aria-controls="ssnBody"><i></i><span>Solar cycle (SSN)</span></button>
+          <div class="foldbody" id="ssnBody">
+            <div class="minirow">
+              <button type="button" data-all="#ssnBody input">All</button>
+              <button type="button" data-none="#ssnBody input">None</button>
+            </div>
+            <div class="chkgrid">
+              <label class="chkchip"><input type="checkbox" value="5" checked><span>5</span></label>
+              <label class="chkchip"><input type="checkbox" value="20" checked><span>20</span></label>
+              <label class="chkchip"><input type="checkbox" value="40" checked><span>40</span></label>
+              <label class="chkchip"><input type="checkbox" value="60" checked><span>60</span></label>
+              <label class="chkchip"><input type="checkbox" value="80" checked><span>80</span></label>
+              <label class="chkchip"><input type="checkbox" value="100" checked><span>100</span></label>
+              <label class="chkchip"><input type="checkbox" value="120" checked><span>120</span></label>
+              <label class="chkchip"><input type="checkbox" value="150" checked><span>150</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="fold">
+          <button class="foldbtn" type="button" aria-expanded="true" aria-controls="monthBody"><i></i><span>Months</span></button>
+          <div class="foldbody" id="monthBody">
+            <div class="minirow">
+              <button type="button" data-all="#monthBody input">All</button>
+              <button type="button" data-none="#monthBody input">None</button>
+            </div>
+            <div class="chkgrid">
+              <label class="chkchip"><input type="checkbox" value="1" checked><span>Jan</span></label>
+              <label class="chkchip"><input type="checkbox" value="2" checked><span>Feb</span></label>
+              <label class="chkchip"><input type="checkbox" value="3" checked><span>Mar</span></label>
+              <label class="chkchip"><input type="checkbox" value="4" checked><span>Apr</span></label>
+              <label class="chkchip"><input type="checkbox" value="5" checked><span>May</span></label>
+              <label class="chkchip"><input type="checkbox" value="6" checked><span>Jun</span></label>
+              <label class="chkchip"><input type="checkbox" value="7" checked><span>Jul</span></label>
+              <label class="chkchip"><input type="checkbox" value="8" checked><span>Aug</span></label>
+              <label class="chkchip"><input type="checkbox" value="9" checked><span>Sep</span></label>
+              <label class="chkchip"><input type="checkbox" value="10" checked><span>Oct</span></label>
+              <label class="chkchip"><input type="checkbox" value="11" checked><span>Nov</span></label>
+              <label class="chkchip"><input type="checkbox" value="12" checked><span>Dec</span></label>
+            </div>
+          </div>
+        </div>
+
+        <fieldset>
+          <legend>Bands</legend>
+          <div class="chkgrid" id="bandGrid">
+            <label class="chkchip"><input type="checkbox" value="80m" checked><span>80</span></label>
+            <label class="chkchip"><input type="checkbox" value="40m" checked><span>40</span></label>
+            <label class="chkchip"><input type="checkbox" value="30m" checked><span>30</span></label>
+            <label class="chkchip"><input type="checkbox" value="20m" checked><span>20</span></label>
+            <label class="chkchip"><input type="checkbox" value="17m" checked><span>17</span></label>
+            <label class="chkchip"><input type="checkbox" value="15m" checked><span>15</span></label>
+            <label class="chkchip"><input type="checkbox" value="12m" checked><span>12</span></label>
+            <label class="chkchip"><input type="checkbox" value="10m" checked><span>10</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>System</legend>
+          <div class="row"><label for="power">Power (kW)</label><input type="number" id="power" value="1.5" step="0.1" min="0.1"></div>
+          <div class="row"><label for="snr">Req. SNR (dB)</label><input type="number" id="snr" value="24" step="1"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Destination name</legend>
+          <div class="row"><label>CQ zone</label><input type="checkbox" id="nameCq" checked></div>
+          <div class="row"><label>ITU zone</label><input type="checkbox" id="nameItu"></div>
+          <div class="row"><label>Grid loc 4</label><input type="checkbox" id="nameLoc4" checked></div>
+          <div class="row"><label>Grid loc 6</label><input type="checkbox" id="nameLoc6"></div>
+          <div class="row"><label>Lat / lon</label><input type="checkbox" id="nameCoord"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Origin &amp; destinations</legend>
+          <div class="row"><label>Destinations</label><span class="val" id="destCount">0</span></div>
+          <div class="chips" id="markerChips"></div>
+          <button class="clearbtn" id="btnClear" type="button" disabled>Delete all</button>
+        </fieldset>
+      </div>
+
+      <div class="side-foot">
+        <div id="results"></div>
+      </div>
+    </aside>
+
+    <div id="map"></div>
+  </div>
+
+  <script src="voacapl_lib.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
