@@ -6,9 +6,9 @@ model — and no better. What matters in practice:
 **The angles are the model's.** VOACAP decides at what angle the signal arrives. Everything measured on the air
 says *when* a band opens, never *at what angle*; no part of this has been compared with measured arrival angles.
 
-**The required SNR decides openness.** With the default 24 dB the low bands can read closed on long paths that are
-worked every season. The published batch files were made with 10 dB/Hz, which is the value the contest logs
-support. Set 10 dB to match them.
+**The required SNR decides openness.** The default is 10 dB/Hz, the value the contest logs support, and the
+published batch files were made with it — so the files here match them. A higher value, such as 24 dB, makes the
+low bands read closed on long paths that are worked every season.
 
 **The antennas are isotropic.** Both ends use 0 dBi, so the statistics carry no antenna pattern. That is
 deliberate: the file must not favour one antenna, because you then feed it to your own.

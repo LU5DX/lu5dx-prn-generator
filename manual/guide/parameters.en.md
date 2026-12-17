@@ -12,9 +12,9 @@ is the default and gives the yearly picture.
 
 **Bands.** 80, 40, 30, 20, 17, 15, 12 and 10 m. Untick a band and its column is simply not computed.
 
-**System.** Power in kW and the required SNR in dB. These are the two ends of the link the model assumes; the
-defaults are 1.5 kW and 24 dB. The required SNR decides when a band counts as open — see *What to believe* for the
-one place this matters most.
+**System.** Power in kW and the required SNR in dB/Hz. These are the two ends of the link the model assumes; the
+defaults are 1.5 kW and 10 dB/Hz. The required SNR decides when a band counts as open — see *What to believe* for
+the one place this matters most.
 
 Every combination of a checked month and a checked sunspot level becomes one run of the model, so a full sweep is
 many runs. It is all computed locally and takes a few seconds.

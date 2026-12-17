@@ -12,9 +12,9 @@ Los doce es el valor por defecto y da el panorama anual.
 
 **Bandas.** 80, 40, 30, 20, 17, 15, 12 y 10 m. Desmarcá una banda y su columna directamente no se calcula.
 
-**Sistema.** Potencia en kW y la SNR requerida en dB. Son los dos extremos del enlace que el modelo asume; los
-valores por defecto son 1,5 kW y 24 dB. La SNR requerida decide cuándo una banda cuenta como abierta — mirá *Qué
-creerle y qué no* para el único lugar donde esto importa de verdad.
+**Sistema.** Potencia en kW y la SNR requerida en dB/Hz. Son los dos extremos del enlace que el modelo asume; los
+valores por defecto son 1,5 kW y 10 dB/Hz. La SNR requerida decide cuándo una banda cuenta como abierta — mirá
+*Qué creerle y qué no* para el único lugar donde esto importa de verdad.
 
 Cada combinación de un mes marcado y un nivel de manchas marcado se vuelve una corrida del modelo, así que un
 barrido completo son muchas corridas. Todo se calcula en tu máquina y tarda unos segundos.
