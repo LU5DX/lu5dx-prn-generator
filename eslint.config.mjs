@@ -35,7 +35,19 @@ export default [
       globals: {
         ...globals.browser,
         L: 'readonly',             // Leaflet, classic script (vendor/leaflet/leaflet.js)
-        createVoacap: 'readonly',  // voacapl_lib.js, classic script
+      },
+    },
+    ...common,
+  },
+  {
+    // voacap-worker.js: a classic web worker that importScripts the Emscripten glue
+    files: ['web/voacap-worker.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: {
+        ...globals.worker,
+        createVoacap: 'readonly',  // from importScripts('voacapl_lib.js')
       },
     },
     ...common,

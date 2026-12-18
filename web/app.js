@@ -15,7 +15,6 @@ const state = {
   origin: null,       // {id, lat, lon, marker, name, info}
   dests: [],          // [{id, lat, lon, marker, name, info}]
   seq: 0,
-  module: null,
   running: false,
 };
 
@@ -318,11 +317,34 @@ function decodeRecords(buf) {
   return records;
 }
 
-async function loadModule() {
-  if (!state.module) {
-    state.module = await createVoacap({ noExitRuntime: true, print: () => {}, printErr: (x) => console.error(x) });
+// ---- VOACAP worker (the engine runs off the main thread) ----
+let worker = null;
+let reqSeq = 0;
+const pendingRuns = new Map();
+
+function runVoacap(deck) {
+  if (!worker) {
+    worker = new Worker('voacap-worker.js');
+    worker.onmessage = (e) => {
+      const { id, ok, records, error } = e.data;
+      const p = pendingRuns.get(id);
+      if (!p) return;
+      pendingRuns.delete(id);
+      if (ok) p.resolve(records);
+      else p.reject(new Error(error));
+    };
+    worker.onerror = (e) => {
+      console.error('VOACAP worker error:', e.message);
+      for (const [, p] of pendingRuns) p.reject(new Error(e.message || 'worker error'));
+      pendingRuns.clear();
+      worker = null;
+    };
   }
-  return state.module;
+  const id = ++reqSeq;
+  return new Promise((resolve, reject) => {
+    pendingRuns.set(id, { resolve, reject });
+    worker.postMessage({ id, deck });
+  });
 }
 
 async function run() {
@@ -356,9 +378,6 @@ async function run() {
   const zipFiles = [];
 
   try {
-    const M = await loadModule();
-    const extract = M.cwrap('extract_records', 'number', ['string', 'string']);
-
     for (let d = 0; d < dests.length; d++) {
       const dest = dests[d];
       const deck = buildDeck([state.origin.lat, state.origin.lon], [dest.lat, dest.lon], {
@@ -373,20 +392,7 @@ async function run() {
       setProgress(Math.round((d / dests.length) * 100), `${Math.round((d / dests.length) * 100)}%`);
       await nextPaint();
 
-      for (const p of ['/itshfbc/run/prngen.out', '/itshfbc/run/prngen.records']) {
-        try { M.FS.unlink(p); } catch (e) { /* not present yet */ }
-      }
-      M.FS.writeFile('/itshfbc/run/prngen.dat', deck);
-      const rc = M.callMain(['-s', '/itshfbc', 'prngen.dat', 'prngen.out']);
-      let outExists = true;
-      try { M.FS.stat('/itshfbc/run/prngen.out'); } catch (e) { outExists = false; }
-      if (!outExists) {
-        throw new Error(`VOACAP wrote no output (exit ${rc}) for ${dest.name}`);
-      }
-      extract('/itshfbc/run/prngen.out', '/itshfbc/run/prngen.records');
-
-      const buf = M.FS.readFile('/itshfbc/run/prngen.records', { encoding: 'binary' });
-      const records = decodeRecords(buf);
+      const records = decodeRecords(await runVoacap(deck));
       if (records.length === 0) console.warn(`0 records for ${dest.name} — possible VOACAP issue`);
       const { hist, stats } = buildHistogram(records, { bands: Object.fromEntries(bands.map((b) => [b, BANDS[b]])) });
       const title = `${state.origin.name} to ${dest.name} - VOACAP method 25, SNR ${system.req_snr} dB/Hz, SSN ${ssns.join('/')}, lu5dx-prn-generator ${VERSION}`;
