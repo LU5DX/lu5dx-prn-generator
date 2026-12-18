@@ -50,7 +50,7 @@ jobs:
       matrix:
         chunk: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
       - name: Install build tools
         run: |
@@ -91,7 +91,7 @@ jobs:
           cp batch-log.txt out/batch/log-$CHUNK.txt
           tar -czf "prn-batch-$CHUNK.tar.gz" -C out batch
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: prn-batch-${{ matrix.chunk }}
           path: prn-batch-${{ matrix.chunk }}.tar.gz
