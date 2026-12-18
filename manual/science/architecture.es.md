@@ -37,5 +37,7 @@ Las piezas son:
   de comandos.
 - **zip.js** — empaqueta los archivos en el ZIP que descargás, sin librería externa.
 
-El build del navegador se valida contra el nativo: el mismo deck produce los mismos bytes, y un .PRN escrito por el
-navegador es idéntico a uno escrito por el pipeline de Python.
+El build del navegador se valida contra el nativo: el mismo deck produce los mismos bytes, y el histograma y el
+formateador de .PRN son idénticos byte a byte con las mismas entradas. El release publicado usó otra configuración
+(seis niveles de SSN, puntos promediados por zona y la regla de 80 m), así que sus archivos son otro dataset, no el
+de los archivos punto a punto de la app.

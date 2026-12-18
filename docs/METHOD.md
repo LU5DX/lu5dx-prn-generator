@@ -435,6 +435,9 @@ against measured arrival angles; nothing here has.
 - **No 160 m.**
 - **A destination within 100 km of the centre of the origin square is not computed.**
 - **The address in a callbook is not always where the station operated from.**
+- **Method 25 prints nine blocks per hour** — the eight bands and the MUF. When the MUF rounds to a band
+  frequency, that hour is counted twice, once for the band and once for the MUF block. On the GF05-to-Western-Europe
+  run this happened in 54 of 2,304 hours; the measured effect is at most 0.17 percentage points and 0.02 dB.
 
 ## 11. Reproducing a file
 

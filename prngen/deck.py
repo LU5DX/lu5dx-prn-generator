@@ -14,7 +14,7 @@ ISOTROPE = "default/isotrope"
 
 @dataclass(frozen=True)
 class SystemParams:
-    """Provisional values: see docs/WEIGHTING.md before trusting them."""
+    """VOACAP system-card values. req_snr 10 dB/Hz is the validated default (docs/METHOD.md)."""
 
     power_kw: float = 1.5         # transmitter power, kW
     noise_dbw: float = 145.0      # man-made noise at 3 MHz, -dBW/Hz (145 = residential)
