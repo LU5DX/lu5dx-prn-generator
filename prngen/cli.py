@@ -917,7 +917,7 @@ def main(argv=None):
     g.add_argument("--noise", type=float, nargs="+", default=[145.0],
                    help="man-made noise at 3 MHz, -dBW/Hz (145 residential, 155 rural, 164 remote); several values sweep")
     g.add_argument("--min-angle", type=float, default=0.1, help="degrees")
-    g.add_argument("--snr", type=float, nargs="+", default=[24.0],
+    g.add_argument("--snr", type=float, nargs="+", default=[10.0],
                    help="required SNR, dB/Hz; several values write one sub-folder each")
     g.add_argument("--method", type=int, default=25,
                    help="VOACAP method: 25 every mode (default), 22 most reliable mode on the short-path model, "
