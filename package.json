@@ -1,0 +1,12 @@
+{
+  "name": "lu5dx-prn-generator",
+  "private": true,
+  "description": "LU5DX PRN Generator — browser-side .PRN arrival-angle statistics from VOACAP. ES-module front end, no build step.",
+  "scripts": {
+    "lint": "eslint web/app.js web/deck.js web/geo.js web/parse.js web/prn.js web/zip.js web/ga.js"
+  },
+  "devDependencies": {
+    "eslint": "^9.20.0",
+    "globals": "^15.14.0"
+  }
+}
