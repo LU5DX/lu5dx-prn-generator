@@ -7,6 +7,9 @@ import { buildZip } from './zip.js';
 
 const $ = (id) => document.getElementById(id);
 
+// App version, stamped into the .PRN title so consolidated files stay identifiable.
+const VERSION = '0.1.0';
+
 // ---- state ----
 const state = {
   origin: null,       // {id, lat, lon, marker, name, info}
@@ -274,6 +277,17 @@ function setProgress(pct, text, kind) {
   if (kind) st.classList.add(kind);
 }
 
+// Surface any uncaught error or rejected promise so a failed WASM/data load
+// never leaves the user staring at a silent "Generating…".
+window.addEventListener('error', (e) => {
+  console.error('Uncaught error:', e.error || e.message);
+  setProgress(0, 'Error: ' + (e.error?.message || e.message), 'err');
+});
+window.addEventListener('unhandledrejection', (e) => {
+  console.error('Unhandled rejection:', e.reason);
+  setProgress(0, 'Error: ' + (e.reason?.message || e.reason), 'err');
+});
+
 // Yield to the browser so the progress UI repaints between blocking WASM calls.
 function nextPaint() {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -333,9 +347,6 @@ async function run() {
   results.classList.add('on');
   results.innerHTML = '<h2>Results</h2>';
 
-  const M = await loadModule();
-  const extract = M.cwrap('extract_records', 'number', ['string', 'string']);
-
   const system = {
     power_kw: parseFloat($('power').value) || 1.5,
     req_snr: parseFloat($('snr').value) || 10.0,
@@ -345,6 +356,9 @@ async function run() {
   const zipFiles = [];
 
   try {
+    const M = await loadModule();
+    const extract = M.cwrap('extract_records', 'number', ['string', 'string']);
+
     for (let d = 0; d < dests.length; d++) {
       const dest = dests[d];
       const deck = buildDeck([state.origin.lat, state.origin.lon], [dest.lat, dest.lon], {
@@ -359,14 +373,23 @@ async function run() {
       setProgress(Math.round((d / dests.length) * 100), `${Math.round((d / dests.length) * 100)}%`);
       await nextPaint();
 
+      for (const p of ['/itshfbc/run/prngen.out', '/itshfbc/run/prngen.records']) {
+        try { M.FS.unlink(p); } catch (e) { /* not present yet */ }
+      }
       M.FS.writeFile('/itshfbc/run/prngen.dat', deck);
-      M.callMain(['-s', '/itshfbc', 'prngen.dat', 'prngen.out']);
+      const rc = M.callMain(['-s', '/itshfbc', 'prngen.dat', 'prngen.out']);
+      let outExists = true;
+      try { M.FS.stat('/itshfbc/run/prngen.out'); } catch (e) { outExists = false; }
+      if (!outExists) {
+        throw new Error(`VOACAP wrote no output (exit ${rc}) for ${dest.name}`);
+      }
       extract('/itshfbc/run/prngen.out', '/itshfbc/run/prngen.records');
 
       const buf = M.FS.readFile('/itshfbc/run/prngen.records', { encoding: 'binary' });
       const records = decodeRecords(buf);
+      if (records.length === 0) console.warn(`0 records for ${dest.name} — possible VOACAP issue`);
       const { hist, stats } = buildHistogram(records, { bands: Object.fromEntries(bands.map((b) => [b, BANDS[b]])) });
-      const title = `${state.origin.name} to ${dest.name} - VOACAP method 25, lu5dx-prn-generator`;
+      const title = `${state.origin.name} to ${dest.name} - VOACAP method 25, SNR ${system.req_snr} dB/Hz, SSN ${ssns.join('/')}, lu5dx-prn-generator ${VERSION}`;
       const prn = formatPrn(title, hist, Object.fromEntries(bands.map((b) => [b, stats[b].modes])));
 
       zipFiles.push({ name: prnFileName(dest), data: new TextEncoder().encode(prn) });
