@@ -33,6 +33,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with:
+          node-version: "22"
       # duckdb unskips the 7 RBN tests (they read the RBN parquet fixtures)
       - run: pip install "duckdb>=2.0.1,<3"
       - run: python3 -m unittest discover -s tests -v
