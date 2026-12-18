@@ -4,11 +4,9 @@ import { buildDeck, BANDS } from './deck.js';
 import { markerInfo, fmtCoord } from './geo.js';
 import { buildHistogram, formatPrn } from './prn.js';
 import { buildZip } from './zip.js';
+import { VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
-
-// App version, stamped into the .PRN title so consolidated files stay identifiable.
-const VERSION = '0.1.0';
 
 // ---- state ----
 const state = {

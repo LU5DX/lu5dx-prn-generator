@@ -28,7 +28,7 @@ export default [
   },
   {
     // the hand-written ES modules of the app (loaded by <script type="module">)
-    files: ['web/app.js', 'web/deck.js', 'web/geo.js', 'web/parse.js', 'web/prn.js', 'web/zip.js'],
+    files: ['web/app.js', 'web/deck.js', 'web/geo.js', 'web/parse.js', 'web/prn.js', 'web/zip.js', 'web/version.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

@@ -46,7 +46,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
@@ -54,6 +54,10 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python tools/assemble.py
+      # smoke-test the assembled site in a real browser before publishing
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tools/verify_site.py
       - uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453  # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
