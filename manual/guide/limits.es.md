@@ -6,9 +6,13 @@ bueno como ese modelo — y no mejor. Lo que importa en la práctica:
 **Los ángulos son del modelo.** VOACAP decide a qué ángulo llega la señal. Todo lo medido en el aire dice *cuándo*
 una banda abre, nunca *a qué ángulo*; ninguna parte de esto se comparó con ángulos de llegada medidos.
 
-**La SNR requerida decide la apertura.** El valor por defecto es 10 dB/Hz, el que los logs de concursos respaldan,
-y los archivos batch publicados se hicieron con él — así que los archivos coinciden. Un valor más alto, como
-24 dB, hace que las bandas bajas se lean cerradas en caminos largos que se trabajan en todas las estaciones.
+**La SNR requerida decide la apertura.** El valor por defecto es 10 dB/Hz, el que los logs de concursos respaldan;
+es el mismo con el que se hicieron los archivos batch publicados. Un valor más alto, como 24 dB, hace que las
+bandas bajas se lean cerradas en caminos largos que se trabajan en todas las estaciones.
+
+Los archivos batch publicados son un punto de partida con otro método: seis niveles de SSN, puntos promediados por
+zona y la regla de 80 m. La app calcula punto a punto con ocho niveles, así que sus archivos no son los mismos que
+los publicados.
 
 **Las antenas son isotrópicas.** Los dos extremos usan 0 dBi, así que las estadísticas no llevan ningún patrón de
 antena. Es a propósito: el archivo no debe favorecer a ninguna antena, porque después lo alimentás con la tuya.

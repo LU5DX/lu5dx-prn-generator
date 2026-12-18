@@ -447,6 +447,20 @@ how a square with no observations of its own takes them from its surroundings.
 
 - `prngen fom`'s "best height" column jumps between two humps of nearly equal value; ignore it.
 - The sunspot level per year in the crossing is a rough approximation.
-- The default of `generate` is still one point and 24 dB/Hz; the runs that match best use `--spread --snr 10`.
+- The default of `generate` is one point per destination; the runs that match best use `--spread`. (SNR is 10 dB/Hz
+  by default everywhere.)
 - `docs/SETUP-WSL.md` has never been run.
 - VOACAP's raw output (30 MB per point with Method 25) is kept in the artifact only for the last point.
+
+### Batch path and code hygiene (2026-12-18)
+
+- The Python batch path (`generate-batch` / `batch.yml`) ran once as a starting point and is not maintained to the
+  same standard as the app: `runner.py` accepts a truncated VOACAP output without warning, a square with every point
+  failed still writes a zeroed `.PRN`, the workflows use `| tee` without `pipefail`, and `voacapl` is cloned at HEAD
+  without a pinned version. The release files stand as published.
+- `parse.py` and `parse.js` attribute the last block of a run to the following month/SSN. Today that block is always
+  the MUF, so it is harmless, and the in-WASM filter (what the app actually uses) handles it correctly.
+- Destination names in the app get a `-2`/`-3` suffix when two clicks produce the same name; the suffix breaks the
+  "destination is what follows the last hyphen" convention. Rare and cosmetic.
+- The locator-centre and great-circle distance helpers are implemented in more than one place, and the per-worker
+  `itshfbc_w<pid>` copies are not cleaned up. Hygiene, not behaviour.

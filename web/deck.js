@@ -12,7 +12,7 @@ export const SSNS = [5, 20, 40, 60, 80, 100, 120, 150];
 const MAX_FREQS = 11;
 const ISOTROPE = "default/isotrope";
 
-// SystemParams defaults from deck.py (provisional, see docs/WEIGHTING.md)
+// SystemParams defaults from deck.py (req_snr 10 dB/Hz is the validated default)
 const DEFAULTS = {
   power_kw: 1.5,
   noise_dbw: 145.0,

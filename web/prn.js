@@ -57,7 +57,6 @@ export function buildHistogram(records, { bands = BANDS, weight = 'count', minRe
 // format_prn: (title, hist, modes?) -> .PRN text (CRLF, like the Python).
 export function formatPrn(title, hist, modes) {
   const bandList = Object.keys(hist);
-  const angles = ANGLE_MAX - ANGLE_MIN + 1;
   const lines = [title, 'Elev' + bandList.map((b) => String(b).padStart(7, ' ')).join('')];
   for (let a = ANGLE_MIN; a <= ANGLE_MAX; a++) {
     lines.push(String(a).padStart(4, ' ') + bandList.map((b) => (hist[b][a] ?? 0.0).toFixed(1).padStart(7, ' ')).join(''));

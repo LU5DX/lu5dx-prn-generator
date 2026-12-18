@@ -14,13 +14,13 @@ ISOTROPE = "default/isotrope"
 
 @dataclass(frozen=True)
 class SystemParams:
-    """Provisional values: see docs/WEIGHTING.md before trusting them."""
+    """VOACAP system-card values. req_snr 10 dB/Hz is the validated default (docs/METHOD.md)."""
 
     power_kw: float = 1.5         # transmitter power, kW
     noise_dbw: float = 145.0      # man-made noise at 3 MHz, -dBW/Hz (145 = residential)
     min_angle: float = 0.1        # minimum take-off angle, degrees
     req_rel: float = 90.0         # required reliability, percent
-    req_snr: float = 24.0         # required SNR, dB/Hz (OH6BG's usual value)
+    req_snr: float = 10.0         # required SNR, dB/Hz (validated in docs/METHOD.md)
     mpath_power: float = 3.0      # multipath power tolerance, dB
     mpath_delay: float = 0.1      # multipath delay tolerance, ms
 
