@@ -424,8 +424,15 @@ async function run() {
 function renderDestResult(box, dest, records, bands) {
   const head = document.createElement('div');
   head.className = 'resultline';
-  head.innerHTML = `<span class="b">${escapeHtml(dest.name)}</span><span class="n">${records.length} records</span>`;
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'b';
+  nameSpan.textContent = dest.name;
+  const countSpan = document.createElement('span');
+  countSpan.className = 'n';
+  countSpan.textContent = `${records.length} records`;
+  head.append(nameSpan, countSpan);
   box.appendChild(head);
+
   const byFreq = {};
   for (const r of records) {
     const band = Object.entries(BANDS).find(([, mhz]) => Math.abs(mhz - r.freq) < 0.05)?.[0] || r.freq.toFixed(1);
@@ -436,7 +443,12 @@ function renderDestResult(box, dest, records, bands) {
     const best = rs.length ? Math.max(...rs.map((r) => r.rel)) : 0;
     const line = document.createElement('div');
     line.className = 'resultline';
-    line.innerHTML = `<span>${band}</span><span class="n">best rel ${best.toFixed(2)}</span>`;
+    const bandSpan = document.createElement('span');
+    bandSpan.textContent = band;
+    const bestSpan = document.createElement('span');
+    bestSpan.className = 'n';
+    bestSpan.textContent = `best rel ${best.toFixed(2)}`;
+    line.append(bandSpan, bestSpan);
     box.appendChild(line);
   }
 }
