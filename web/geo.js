@@ -1,7 +1,9 @@
-// geo.js — Maidenhead locator + CQ/ITU zone + coordinate formatting.
-// Port of prngen/places.py (square_of) + AD1C cty.dat nearest-entity lookup.
+// geo.js — Maidenhead locator + CQ/ITU zone (point-in-polygon) + coordinate formatting.
+// CQ/ITU zones come from HB9HIL/hamradio-zones-geojson (MIT) via zone-data.js;
+// entity name comes from AD1C cty.dat (nearest-entity, informational only).
 
 import { ENTITIES } from './geo-data.js';
+import { CQ_ZONES, ITU_ZONES } from './zone-data.js';
 
 // ---- Maidenhead locator ----
 // lat/lon -> 4-char locator (e.g. "GF05"), port of places.square_of.
@@ -29,7 +31,35 @@ export function locator6(lat, lon) {
   return g1 + g2 + g3 + g4 + g5 + g6;
 }
 
-// ---- CQ / ITU zone (nearest AD1C entity) ----
+// ---- CQ / ITU zone (point-in-polygon against real zone boundaries) ----
+// Each ring is a flat [lat0, lon0, lat1, lon1, ...] array; the standard
+// PNPOLY even-odd ray cast (W. R. Franklin). Zone longitudes may exceed +-180
+// ("unwrapped" across the antimeridian), so we test lon, lon+360 and lon-360.
+function pointInRing(lat, lon, ring) {
+  const n = ring.length >> 1;
+  let inside = false;
+  let j = n - 1;
+  for (let i = 0; i < n; i++) {
+    const yi = ring[i * 2], xi = ring[i * 2 + 1];
+    const yj = ring[j * 2], xj = ring[j * 2 + 1];
+    if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+    j = i;
+  }
+  return inside;
+}
+
+function zoneIn(lat, lon, zones) {
+  for (let z = 0; z < zones.length; z++) {
+    const ring = zones[z];
+    if (pointInRing(lat, lon, ring) || pointInRing(lat, lon + 360, ring) || pointInRing(lat, lon - 360, ring)) {
+      return z + 1;
+    }
+  }
+  return 0;
+}
+
 function haversineKm(aLat, aLon, bLat, bLon) {
   const rad = Math.PI / 180;
   const dLat = (bLat - aLat) * rad;
@@ -40,6 +70,10 @@ function haversineKm(aLat, aLon, bLat, bLon) {
 }
 
 export function zones(lat, lon) {
+  const cq = zoneIn(lat, lon, CQ_ZONES);
+  const itu = zoneIn(lat, lon, ITU_ZONES);
+
+  // Entity name: nearest AD1C entity (informational; not used in file names).
   let best = null;
   let bestKm = Infinity;
   for (const e of ENTITIES) {
@@ -49,7 +83,14 @@ export function zones(lat, lon) {
       best = e;
     }
   }
-  return best ? { cq: best.cq, itu: best.itu, name: best.name } : { cq: 0, itu: 0, name: '' };
+
+  // Polygon lookup is authoritative; fall back to the nearest entity only when
+  // a point falls outside every polygon (should not happen for on-earth clicks).
+  return {
+    cq: cq || (best ? best.cq : 0),
+    itu: itu || (best ? best.itu : 0),
+    name: best ? best.name : '',
+  };
 }
 
 // ---- coordinate formatting ----
