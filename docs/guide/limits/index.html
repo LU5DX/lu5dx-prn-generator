@@ -1164,9 +1164,12 @@
 model — and no better. What matters in practice:</p>
 <p><strong>The angles are the model's.</strong> VOACAP decides at what angle the signal arrives. Everything measured on the air
 says <em>when</em> a band opens, never <em>at what angle</em>; no part of this has been compared with measured arrival angles.</p>
-<p><strong>The required SNR decides openness.</strong> The default is 10 dB/Hz, the value the contest logs support, and the
-published batch files were made with it — so the files here match them. A higher value, such as 24 dB, makes the
-low bands read closed on long paths that are worked every season.</p>
+<p><strong>The required SNR decides openness.</strong> The default is 10 dB/Hz, the value the contest logs support; it is the same
+value the published batch files were made with. A higher value, such as 24 dB, makes the low bands read closed on
+long paths that are worked every season.</p>
+<p>The published batch files are a starting point made with a different method: six SSN levels, points averaged per
+zone and the 80 m rule. The app computes point to point with eight levels, so its files are not the same as the
+published ones.</p>
 <p><strong>The antennas are isotropic.</strong> Both ends use 0 dBi, so the statistics carry no antenna pattern. That is
 deliberate: the file must not favour one antenna, because you then feed it to your own.</p>
 <p><strong>Short path only.</strong> Long-path openings are computed as if they were short path and get the short-path angles.</p>

@@ -7,12 +7,14 @@ import { buildZip } from './zip.js';
 
 const $ = (id) => document.getElementById(id);
 
+// App version, stamped into the .PRN title so consolidated files stay identifiable.
+const VERSION = '0.1.0';
+
 // ---- state ----
 const state = {
   origin: null,       // {id, lat, lon, marker, name, info}
   dests: [],          // [{id, lat, lon, marker, name, info}]
   seq: 0,
-  module: null,
   running: false,
 };
 
@@ -274,6 +276,17 @@ function setProgress(pct, text, kind) {
   if (kind) st.classList.add(kind);
 }
 
+// Surface any uncaught error or rejected promise so a failed WASM/data load
+// never leaves the user staring at a silent "Generating…".
+window.addEventListener('error', (e) => {
+  console.error('Uncaught error:', e.error || e.message);
+  setProgress(0, 'Error: ' + (e.error?.message || e.message), 'err');
+});
+window.addEventListener('unhandledrejection', (e) => {
+  console.error('Unhandled rejection:', e.reason);
+  setProgress(0, 'Error: ' + (e.reason?.message || e.reason), 'err');
+});
+
 // Yield to the browser so the progress UI repaints between blocking WASM calls.
 function nextPaint() {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -304,11 +317,34 @@ function decodeRecords(buf) {
   return records;
 }
 
-async function loadModule() {
-  if (!state.module) {
-    state.module = await createVoacap({ noExitRuntime: true, print: () => {}, printErr: (x) => console.error(x) });
+// ---- VOACAP worker (the engine runs off the main thread) ----
+let worker = null;
+let reqSeq = 0;
+const pendingRuns = new Map();
+
+function runVoacap(deck) {
+  if (!worker) {
+    worker = new Worker('voacap-worker.js');
+    worker.onmessage = (e) => {
+      const { id, ok, records, error } = e.data;
+      const p = pendingRuns.get(id);
+      if (!p) return;
+      pendingRuns.delete(id);
+      if (ok) p.resolve(records);
+      else p.reject(new Error(error));
+    };
+    worker.onerror = (e) => {
+      console.error('VOACAP worker error:', e.message);
+      for (const [, p] of pendingRuns) p.reject(new Error(e.message || 'worker error'));
+      pendingRuns.clear();
+      worker = null;
+    };
   }
-  return state.module;
+  const id = ++reqSeq;
+  return new Promise((resolve, reject) => {
+    pendingRuns.set(id, { resolve, reject });
+    worker.postMessage({ id, deck });
+  });
 }
 
 async function run() {
@@ -333,9 +369,6 @@ async function run() {
   results.classList.add('on');
   results.innerHTML = '<h2>Results</h2>';
 
-  const M = await loadModule();
-  const extract = M.cwrap('extract_records', 'number', ['string', 'string']);
-
   const system = {
     power_kw: parseFloat($('power').value) || 1.5,
     req_snr: parseFloat($('snr').value) || 10.0,
@@ -359,14 +392,10 @@ async function run() {
       setProgress(Math.round((d / dests.length) * 100), `${Math.round((d / dests.length) * 100)}%`);
       await nextPaint();
 
-      M.FS.writeFile('/itshfbc/run/prngen.dat', deck);
-      M.callMain(['-s', '/itshfbc', 'prngen.dat', 'prngen.out']);
-      extract('/itshfbc/run/prngen.out', '/itshfbc/run/prngen.records');
-
-      const buf = M.FS.readFile('/itshfbc/run/prngen.records', { encoding: 'binary' });
-      const records = decodeRecords(buf);
+      const records = decodeRecords(await runVoacap(deck));
+      if (records.length === 0) console.warn(`0 records for ${dest.name} — possible VOACAP issue`);
       const { hist, stats } = buildHistogram(records, { bands: Object.fromEntries(bands.map((b) => [b, BANDS[b]])) });
-      const title = `${state.origin.name} to ${dest.name} - VOACAP method 25, lu5dx-prn-generator`;
+      const title = `${state.origin.name} to ${dest.name} - VOACAP method 25, SNR ${system.req_snr} dB/Hz, SSN ${ssns.join('/')}, lu5dx-prn-generator ${VERSION}`;
       const prn = formatPrn(title, hist, Object.fromEntries(bands.map((b) => [b, stats[b].modes])));
 
       zipFiles.push({ name: prnFileName(dest), data: new TextEncoder().encode(prn) });
@@ -395,8 +424,15 @@ async function run() {
 function renderDestResult(box, dest, records, bands) {
   const head = document.createElement('div');
   head.className = 'resultline';
-  head.innerHTML = `<span class="b">${escapeHtml(dest.name)}</span><span class="n">${records.length} records</span>`;
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'b';
+  nameSpan.textContent = dest.name;
+  const countSpan = document.createElement('span');
+  countSpan.className = 'n';
+  countSpan.textContent = `${records.length} records`;
+  head.append(nameSpan, countSpan);
   box.appendChild(head);
+
   const byFreq = {};
   for (const r of records) {
     const band = Object.entries(BANDS).find(([, mhz]) => Math.abs(mhz - r.freq) < 0.05)?.[0] || r.freq.toFixed(1);
@@ -407,7 +443,12 @@ function renderDestResult(box, dest, records, bands) {
     const best = rs.length ? Math.max(...rs.map((r) => r.rel)) : 0;
     const line = document.createElement('div');
     line.className = 'resultline';
-    line.innerHTML = `<span>${band}</span><span class="n">best rel ${best.toFixed(2)}</span>`;
+    const bandSpan = document.createElement('span');
+    bandSpan.textContent = band;
+    const bestSpan = document.createElement('span');
+    bestSpan.className = 'n';
+    bestSpan.textContent = `best rel ${best.toFixed(2)}`;
+    line.append(bandSpan, bestSpan);
     box.appendChild(line);
   }
 }

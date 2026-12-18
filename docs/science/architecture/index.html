@@ -1278,8 +1278,10 @@ coefficients, about 8 MB).</p>
 <li><strong>geo.js</strong> — locator and CQ/ITU zone from a click, using the same country file as the command-line tool.</li>
 <li><strong>zip.js</strong> — packs the files into the ZIP you download, with no external library.</li>
 </ul>
-<p>The browser build is validated against the native one: the same deck produces the same bytes, and a .PRN written
-by the browser is identical to one written by the Python pipeline.</p>
+<p>The browser build is validated against the native one: the same deck produces the same bytes, and the histogram and
+.PRN formatter are byte-identical given the same inputs. The published release used a different configuration (six
+SSN levels, averaged zone points, the 80 m rule), so its files are a different dataset from the app's point-to-point
+files.</p>
 
 
 
